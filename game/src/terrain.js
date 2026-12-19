@@ -86,14 +86,23 @@ export function sampleTerrainHeight(x, z) {
   const rolling = fbm(x * 0.0014 - 1.7, z * 0.0014 + 3.5, 4);
   const detail = fbm(x * 0.0048 + 9.1, z * 0.0048 - 6.4, 3);
 
-  // Twin dramatic massifs: Cloudridge Massif (West) and Amberhorn Range (East)
-  const westPeak = Math.exp(-((x + 1120) ** 2 + (z + 780) ** 2) / (1080 ** 2)) * 420;
-  const eastPeak = Math.exp(-((x - 1180) ** 2 + (z + 620) ** 2) / (980 ** 2)) * 380;
-  const northSpire = Math.exp(-((x - 120) ** 2 + (z + 2050) ** 2) / (1180 ** 2)) * 470;
-  const midRidge = Math.exp(-((x + 580) ** 2 + (z + 80) ** 2) / (680 ** 2)) * 185;
+  // Twin dramatic massifs + distant high alpine crown for 3-layer mountain horizon depth
+  const westPeak = Math.exp(-((x + 1140) ** 2 + (z + 760) ** 2) / (1080 ** 2)) * 450;
+  const eastPeak = Math.exp(-((x - 1180) ** 2 + (z + 600) ** 2) / (980 ** 2)) * 410;
+  const northSpire = Math.exp(-((x - 140) ** 2 + (z + 1950) ** 2) / (1120 ** 2)) * 510;
+  const farCrown = Math.exp(-((z + 2780) ** 2) / (760 ** 2)) * (360 + 260 * ridgeBase);
+  const midRidge = Math.exp(-((x + 620) ** 2 + (z + 40) ** 2) / (640 ** 2)) * 215;
 
-  let h = -22 + landMask * (34 + rolling * 115 + ridgeBase * (155 + northFactor * 255) + (detail - 0.5) * 28);
-  h += (westPeak + eastPeak + northSpire + midRidge) * (0.45 + 0.65 * ridgeBase);
+  let h = -22 + landMask * (32 + rolling * 112 + ridgeBase * (162 + northFactor * 265) + (detail - 0.5) * 26);
+  h += (westPeak + eastPeak + northSpire + midRidge) * (0.44 + 0.68 * ridgeBase) + farCrown;
+
+  // Carve natural hydraulic-erosion gullies into upper alpine slopes
+  if (h > 65) {
+    const g1 = 1.0 - Math.abs(valueNoise(x * 0.0062 + detail * 0.5, z * 0.0062 - detail * 0.4) * 2.0 - 1.0);
+    const g2 = 1.0 - Math.abs(valueNoise(x * 0.013 - 3.1, z * 0.013 + 2.4) * 2.0 - 1.0);
+    const gully = (g1 * g1 * 0.65 + g2 * g2 * 0.35) * smoothstep(65, 260, h);
+    h -= (1.0 - gully) * 26 * smoothstep(75, 320, h);
+  }
 
   // Carve scenic broad alpine river valley flowing from northern peaks into the southern bay
   const rx = riverCenterX(z);
@@ -457,37 +466,49 @@ export function buildLandmarksMesh() {
   pushCylinder(pos, norm, col, lhX, lhY + 32, lhY + 37, lhZ, 4.2, 4.2, 10, [1.0, 0.86, 0.45]);
   pushCylinder(pos, norm, col, lhX, lhY + 37, lhY + 42, lhZ, 4.8, 0.2, 10, [0.76, 0.18, 0.15]);
 
-  // Rich alpine conifer forest clusters along foothills, riverbanks & airfield perimeter
-  const treePalette = [
-    [0.10, 0.25, 0.14],
-    [0.14, 0.31, 0.16],
-    [0.18, 0.34, 0.15],
-    [0.09, 0.22, 0.15],
-  ];
-  const trunkColor = [0.28, 0.19, 0.12];
+  // Sculpted faceted granite rock outcrops along coastal cliffs & mountain ridges (replaces cheap green cone trees!)
   let seed = 1337;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 760; i++) {
-    const txPos = (nextRand() - 0.5) * 4400;
-    const tzPos = -2200 + nextRand() * 3480;
-    // Keep airfield & approach clear
-    if (Math.abs(txPos) < 130 && tzPos > 520 && tzPos < 1320) continue;
-    const h = sampleTerrainHeight(txPos, tzPos);
-    if (h < 10 || h > 215) continue;
-    const n = sampleTerrainNormal(txPos, tzPos);
-    if (n[1] < 0.78) continue;
+  const rockPalette = [
+    [0.34, 0.31, 0.30],
+    [0.40, 0.36, 0.33],
+    [0.27, 0.27, 0.31],
+  ];
+  for (let i = 0; i < 110; i++) {
+    const rxPos = (nextRand() - 0.5) * 3400;
+    const rzPos = -1800 + nextRand() * 3200;
+    if (Math.abs(rxPos) < 160 && rzPos > 480 && rzPos < 1360) continue;
+    const h = sampleTerrainHeight(rxPos, rzPos);
+    if (h < 0.5 || h > 9.5) continue; // Place coastal sea-rocks strictly along rocky waterlines
 
-    const scale = 0.80 + nextRand() * 1.15;
-    const canopyR = 5.6 * scale;
-    const canopyH = 16.5 * scale;
-    const tc = treePalette[i % treePalette.length];
-    pushCylinder(pos, norm, col, txPos, h - 1.2, h + 3.2 * scale, tzPos, 1.05 * scale, 0.75 * scale, 5, trunkColor);
-    pushCylinder(pos, norm, col, txPos, h + 2.8 * scale, h + canopyH * 0.92, tzPos, canopyR, 0.3 * scale, 6, tc);
-    pushCylinder(pos, norm, col, txPos, h + 7.2 * scale, h + canopyH * 1.22, tzPos, canopyR * 0.74, 0.2 * scale, 6, tc);
-    pushCylinder(pos, norm, col, txPos, h + 11.4 * scale, h + canopyH * 1.48, tzPos, canopyR * 0.46, 0.1, 6, tc);
+    const w = 4.5 + nextRand() * 8.5;
+    const tall = 2.0 + nextRand() * 4.2;
+    const rc = rockPalette[i % rockPalette.length];
+    pushCylinder(pos, norm, col, rxPos, h - 1.5, h + tall, rzPos, w, w * (0.42 + nextRand() * 0.22), 6, rc);
+  }
+
+  // Dense, dark blue-spruce windbreak grove tucked compactly behind the airfield hangars only
+  const sprucePalette = [
+    [0.06, 0.14, 0.12],
+    [0.08, 0.17, 0.13],
+    [0.05, 0.12, 0.11],
+  ];
+  for (let i = 0; i < 64; i++) {
+    const txPos = 122 + nextRand() * 75;
+    const tzPos = 815 + nextRand() * 230;
+    const h = sampleTerrainHeight(txPos, tzPos);
+    if (h < 8) continue;
+    const s = 0.65 + nextRand() * 0.55;
+    const sc = sprucePalette[i % sprucePalette.length];
+    for (let tier = 0; tier < 4; tier++) {
+      const y0 = h + tier * 2.7 * s;
+      const y1 = y0 + 5.2 * s;
+      const r0 = (4.6 - tier * 0.85) * s;
+      pushCylinder(pos, norm, col, txPos, y0, y1, tzPos, r0, 0.18 * s, 7, sc);
+    }
   }
 
   return {

@@ -260,15 +260,36 @@ export function buildAircraftMeshes() {
     prop.quad(t3, t2, t1, t0, gold);
   }
 
-  // 5. Retractable Tricycle Landing Gear with wheel fairings
+  // 5. Retractable Tricycle Landing Gear with wheel fairings & oleo links
   const gear = createBuilder();
   gear.box(0, -0.52, -2.55, 0.14, 0.88, 0.14, silver);
+  gear.box(0, -0.64, -2.42, 0.10, 0.24, 0.22, charcoal);
   gear.box(0, -0.96, -2.55, 0.24, 0.44, 0.44, rubber);
   for (const side of [-1, 1]) {
     gear.box(side * 1.38, -0.46, -0.18, 0.16, 0.92, 0.18, silver);
     gear.box(side * 1.48, -0.94, -0.18, 0.28, 0.56, 0.56, rubber);
     gear.box(side * 1.48, -0.82, -0.18, 0.34, 0.28, 0.72, crimson);
   }
+
+  // 6. Volumetric Underwing LED Landing Headlight Cones (illuminates dusk/night approach!)
+  const headlight = createBuilder();
+  for (const side of [-1, 1]) {
+    const cx = side * 2.12;
+    const nearR = [];
+    const farR = [];
+    const segs = 10;
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      nearR.push([cx + Math.cos(a) * 0.14, 0.16 + Math.sin(a) * 0.10, -1.32]);
+      farR.push([cx * 1.15 + Math.cos(a) * 3.1, -1.85 + Math.sin(a) * 1.85, -30.0]);
+    }
+    headlight.loftRings(nearR, farR, [1.0, 0.95, 0.82], false, false);
+  }
+
+  // 7. Faceted Airframe Debris Shard (spawned on catastrophic terrain/wingstrike crash)
+  const debris = createBuilder();
+  debris.box(0, 0, 0, 1.35, 0.12, 0.72, crimson, pearl);
+  debris.box(0.2, 0.07, 0.05, 0.65, 0.08, 0.35, gold);
 
   return {
     airframe: body.finish(),
@@ -280,5 +301,7 @@ export function buildAircraftMeshes() {
     spinner: spinner.finish(),
     propeller: prop.finish(),
     gear: gear.finish(),
+    headlight: headlight.finish(),
+    debris: debris.finish(),
   };
 }

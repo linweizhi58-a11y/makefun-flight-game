@@ -11,12 +11,11 @@
     <canvas id="gl-canvas" aria-label="3D flight scene"></canvas>
     <canvas id="hud-canvas" aria-label="Aircraft cockpit HUD"></canvas>
 
-    <!-- Title & Sortie Selector Overlay -->
     <section id="title-overlay" class="overlay-panel">
       <div class="title-card">
-        <div class="eyebrow">CRESTLINE K-7 · GOLDEN HOUR SORTIE</div>
+        <div class="eyebrow">CRESTLINE K-7 · GOLDEN HOUR TO NIGHT OPS</div>
         <h1>CLOUDRIDGE RUN</h1>
-        <p class="tagline">Fly canyon rings, manage throttle &amp; fuel, and stick clean landings on Coastal Strip RWY 36.</p>
+        <p class="tagline">Thread alpine cloud-sea rings, battle crosswind gusts as dusk falls, and stick illuminated PAPI landings on RWY 36.</p>
 
         <div id="mission-list" class="mission-list" role="radiogroup" aria-label="Select Sortie"></div>
 
@@ -26,31 +25,33 @@
           <div><span>Q / E</span> Rudder Yaw</div>
           <div><span>SHIFT / CTRL · Wheel</span> Throttle</div>
           <div><span>F / G / B</span> Flaps · Gear · Brakes</div>
-          <div><span>C · 1 / 2 · V</span> Chase / Cockpit · Mouse</div>
+          <div><span>C · N · O · V</span> Cam · Dusk/Night · Quality · Mouse</div>
         </div>
 
         <div class="action-row">
           <button id="btn-launch" class="btn-primary" type="button">LAUNCH SORTIE</button>
           <button id="btn-cam-mode" class="btn-secondary" type="button">VIEW: CHASE</button>
+          <button id="btn-light-mode" class="btn-secondary" type="button">TIME: AUTO</button>
+          <button id="btn-qual-mode" class="btn-secondary" type="button">FX: AUTO</button>
         </div>
       </div>
     </section>
 
-    <!-- Pause Overlay -->
     <section id="pause-overlay" class="overlay-panel hidden">
       <div class="modal-card">
         <div class="eyebrow">FLIGHT PAUSED</div>
         <h2 id="pause-mission-name">Cloudridge Ring Run</h2>
-        <p class="modal-sub">Controls: W/S Pitch · A/D Roll · Q/E Yaw · Shift/Ctrl Throttle · F Flaps · G Gear · B Brakes · C Camera · M Audio</p>
+        <p class="modal-sub">Controls: W/S Pitch · A/D Roll · Q/E Yaw · Shift/Ctrl Throttle · F Flaps · G Gear · B Brakes · C Cam · N Dusk/Night · O Quality · M Audio</p>
         <div class="action-row">
-          <button id="btn-resume" class="btn-primary" type="button">RESUME FLIGHT</button>
+          <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
+          <button id="btn-light-pause" class="btn-secondary" type="button">TIME: AUTO</button>
+          <button id="btn-qual-pause" class="btn-secondary" type="button">FX: AUTO</button>
           <button id="btn-restart-pause" class="btn-secondary" type="button">RESTART</button>
-          <button id="btn-menu-pause" class="btn-secondary" type="button">SORTIE MENU</button>
+          <button id="btn-menu-pause" class="btn-secondary" type="button">MENU</button>
         </div>
       </div>
     </section>
 
-    <!-- Docked Debrief Card (keeps live 3D runway & aircraft clearly visible!) -->
     <section id="debrief-overlay" class="debrief-dock hidden">
       <div class="debrief-card">
         <div id="debrief-badge" class="eyebrow">SORTIE COMPLETE · RWY 36</div>

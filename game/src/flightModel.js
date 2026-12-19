@@ -136,12 +136,9 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
   ac.rpm = damp(ac.rpm, targetRpm, 5.0, dt);
   ac.propAngle = (ac.propAngle + (ac.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
 
-  // Ambient wind + gentle crosswind gusts for Gale Approach
-  const windBase = mission?.wind ?? [0, 0, 0];
-  const gust = mission?.gustStrength
-    ? Math.sin(mission.elapsed * 0.9 + ac.pos[2] * 0.004) * mission.gustStrength
-    : 0;
-  const wind = [windBase[0] + gust, windBase[1], windBase[2]];
+  // Ambient wind, dynamic crosswind gusts & ridge turbulence from weather controller
+  const wind = mission?.liveWind ?? mission?.wind ?? [0, 0, 0];
+  const turb = mission?.liveTurbulence ?? 0;
   const relVel = sub3(ac.vel, wind);
   const airspeed = len3(relVel);
   ac.airspeed = airspeed;
@@ -180,6 +177,10 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
     // Gentle aerodynamic nose drop & light wing buffet on stall
     targetPitchRate -= 0.42;
     targetRollRate += Math.sin(mission.elapsed * 14) * 0.28;
+  } else if (!ac.onGround && turb > 0.08) {
+    // Tactile crosswind gust buffet in heavy mountain weather
+    targetRollRate += Math.sin(mission.elapsed * 7.3 + ac.pos[0] * 0.02) * turb * 0.24;
+    targetPitchRate += Math.cos(mission.elapsed * 5.9 + ac.pos[2] * 0.02) * turb * 0.11;
   }
 
   if (ac.onGround) {
@@ -300,8 +301,8 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
     if (overWater) {
       ac.hull = 0;
       ac.status = 'crashed';
-      ac.crashReason = 'WATER DITCHING · COASTAL BAY';
-      emitEvent?.('crash', { reason: ac.crashReason, pos: [...ac.pos] });
+      ac.crashReason = ac.fuel <= 0.2 ? 'FUEL STARVATION · BAY DITCHING' : 'WATER DITCHING · COASTAL BAY';
+      emitEvent?.('crash', { reason: ac.crashReason, pos: [...ac.pos], water: true });
       return;
     }
 
@@ -311,20 +312,33 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
       const pitchOk = ac.pitch > -8 && ac.pitch < 20;
       const gearDown = ac.gear > 0.72;
 
-      if (!overRwy && sinkRate > 4.2) {
+      if (!overRwy && (sinkRate > 4.4 || !bankOk)) {
         // Hard terrain impact outside airfield
-        const dmg = sinkRate * 16 + ac.airspeed * 0.55;
+        const dmg = sinkRate * 16 + ac.airspeed * 0.58 + (bankOk ? 0 : 35);
         ac.hull = Math.max(0, ac.hull - dmg);
         ac.damageFlash = 1.0;
-        if (ac.hull <= 0 || sinkRate > 9.5) {
+        if (ac.hull <= 0 || sinkRate > 9.2 || !bankOk) {
           ac.hull = 0;
           ac.status = 'crashed';
-          ac.crashReason = ac.stalling ? 'STALL IMPACT · TERRAIN' : 'TERRAIN IMPACT · MOUNTAIN RIDGE';
+          ac.crashReason = ac.stalling
+            ? 'STALL SPIN · TERRAIN IMPACT'
+            : !bankOk
+              ? 'WINGSTRIKE · ALPINE RIDGE'
+              : 'TERRAIN IMPACT · CLOUDRIDGE MASSIF';
           emitEvent?.('crash', { reason: ac.crashReason, pos: [...ac.pos] });
           return;
         }
         ac.vel[1] = Math.abs(ac.vel[1]) * 0.35 + 4.0;
         emitEvent?.('scrape', { pos: [...ac.pos], sinkRate });
+      } else if (!overRwy) {
+        // Controlled off-field emergency landing on meadow/shore!
+        ac.touchdownSinkMps = sinkRate;
+        ac.onGround = true;
+        ac.vel[1] = 0;
+        ac.landingGrade = 'FORCED';
+        ac.hull = Math.max(12, ac.hull - (gearDown ? 14 : 26));
+        ac.damageFlash = 0.55;
+        emitEvent?.('scrape', { pos: [...ac.pos], sinkRate, forced: true });
       } else if (overRwy) {
         if (!gearDown) {
           // Belly scrape on runway!
@@ -402,14 +416,19 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
         ac.vel[2] *= factor;
       }
 
-      // Check full stop on runway for mission completion
-      if (overRwy && ac.hasTakenOff && gSpeed < 7.5 && ac.throttle < 0.18) {
+      // Check full stop on runway (sortie complete) or off-field emergency forced landing!
+      if (ac.hasTakenOff && gSpeed < 7.5 && ac.throttle < 0.18) {
         ac.status = 'landed';
         ac.vel = [0, 0, 0];
-        if (!ac.landingGrade) ac.landingGrade = 'SMOOTH';
+        if (!overRwy) {
+          ac.landingGrade = 'FORCED FIELD';
+        } else if (!ac.landingGrade || ac.landingGrade === 'FORCED') {
+          ac.landingGrade = 'SMOOTH';
+        }
         emitEvent?.('landed', {
           grade: ac.landingGrade,
           sinkRate: ac.touchdownSinkMps,
+          offField: !overRwy,
         });
         return;
       }

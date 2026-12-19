@@ -37,7 +37,10 @@ export const MISSION_CATALOG = [
     startFuel: 88,
     fuelBurnScale: 0.92,
     wind: [1.5, 0, 0.8],
-    gustStrength: 0.8,
+    gustStrength: 0.9,
+    startNight: 0.04,
+    nightRate: 0.0022,
+    cloudSea: 0.72,
     spawn: {
       pos: [0, RUNWAY.elevation + 68, 520],
       heading: 8,
@@ -77,7 +80,10 @@ export const MISSION_CATALOG = [
     startFuel: 54,
     fuelBurnScale: 1.48,
     wind: [3.2, 0, -1.2],
-    gustStrength: 1.6,
+    gustStrength: 1.8,
+    startNight: 0.20,
+    nightRate: 0.0032,
+    cloudSea: 0.62,
     spawn: {
       pos: [185, 118, 420],
       heading: 12,
@@ -106,15 +112,18 @@ export const MISSION_CATALOG = [
   {
     id: 'gale-approach',
     code: 'SORTIE 03',
-    name: 'Gale Approach',
-    subtitle: 'Crosswind Mountain Pass & Precision Touchdown',
-    brief: 'Strong crosswinds sweep Cloudridge Ridge. Hold tight turn discipline through 7 alpine gates and nail a crosswind landing on RWY 36.',
+    name: 'Gale Dusk Approach',
+    subtitle: 'Gusting Twilight Pass & Night-Lit RWY 36 Touchdown',
+    brief: 'Dusk fades into night as crosswind gusts sweep Cloudridge Ridge. Thread 7 gates and stick an illuminated PAPI landing.',
     difficulty: 'ACE',
     timeLimitSec: 195,
     startFuel: 76,
     fuelBurnScale: 1.15,
     wind: [7.8, 0, 1.5],
-    gustStrength: 4.2,
+    gustStrength: 4.5,
+    startNight: 0.54,
+    nightRate: 0.0038,
+    cloudSea: 0.76,
     spawn: {
       pos: [-160, 185, 360],
       heading: 342,
@@ -155,7 +164,12 @@ export function createMissionState(missionIndex = 0) {
     timeLimitSec: def.timeLimitSec,
     fuelBurnScale: def.fuelBurnScale,
     wind: [...def.wind],
+    liveWind: [...def.wind],
+    liveTurbulence: 0,
     gustStrength: def.gustStrength,
+    startNight: def.startNight ?? 0.05,
+    nightRate: def.nightRate ?? 0.0025,
+    cloudSea: def.cloudSea ?? 0.68,
     rings,
     activeIndex: 0,
     ringsCleared: 0,
@@ -244,20 +258,28 @@ export function updateMissionState(mission, ac, dt, emitEvent) {
     }
   }
 
-  // Evaluate mission finish on landing or crash
+  // Evaluate mission finish on landing (runway or emergency forced field landing) or crash
   if (ac.status === 'landed') {
     mission.phase = 'complete';
-    const timeBonus = Math.max(0, Math.round((mission.timeLimitSec - mission.elapsed) * 18));
-    const fuelBonus = Math.round(ac.fuel * 24);
-    const hullBonus = Math.round(ac.hull * 18);
-    const gradeBonus = ac.landingGrade === 'BUTTER' ? 1500 : ac.landingGrade === 'SMOOTH' ? 1000 : 550;
-    const ringsBonus = mission.ringsCleared === mission.totalRings ? 1200 : 0;
+    const isForced = ac.landingGrade === 'FORCED FIELD';
+    const timeBonus = isForced ? 0 : Math.max(0, Math.round((mission.timeLimitSec - mission.elapsed) * 18));
+    const fuelBonus = Math.round(ac.fuel * (isForced ? 10 : 24));
+    const hullBonus = Math.round(ac.hull * (isForced ? 12 : 18));
+    const gradeBonus = isForced
+      ? 250
+      : ac.landingGrade === 'BUTTER'
+        ? 1500
+        : ac.landingGrade === 'SMOOTH'
+          ? 1000
+          : 550;
+    const ringsBonus = !isForced && mission.ringsCleared === mission.totalRings ? 1200 : 0;
     const total = mission.score + timeBonus + fuelBonus + hullBonus + gradeBonus + ringsBonus;
     mission.score = total;
     mission.scoreBreakdown = {
       ringsCleared: mission.ringsCleared,
       totalRings: mission.totalRings,
       landingGrade: ac.landingGrade ?? 'SMOOTH',
+      forced: isForced,
       sinkRate: ac.touchdownSinkMps,
       timeBonus,
       fuelBonus,
