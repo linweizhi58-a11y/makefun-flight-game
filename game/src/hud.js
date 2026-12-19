@@ -771,9 +771,17 @@ export function createHudRenderer(canvas) {
   }
 
   function drawCockpitFrameAndPanel(w, h, ac, mission, obj) {
-    // 1. Canopy Window Frame Struts (angled wide so top HUD panels stay completely unobstructed)
+    // 1. Subtle curved canopy acrylic reflection sheen + angled canopy pillars
     const dashTop = Math.round(h * 0.65);
     ctx.save();
+    const sheen = ctx.createLinearGradient(0, 0, w * 0.65, dashTop);
+    sheen.addColorStop(0, 'rgba(255, 210, 155, 0.08)');
+    sheen.addColorStop(0.28, 'rgba(255, 224, 180, 0.02)');
+    sheen.addColorStop(0.65, 'rgba(90, 185, 255, 0.0)');
+    sheen.addColorStop(1, 'rgba(120, 210, 255, 0.05)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, w, dashTop + 20);
+
     ctx.strokeStyle = '#151c26';
     ctx.lineWidth = Math.max(18, w * 0.016);
     ctx.beginPath();
@@ -915,10 +923,11 @@ export function createHudRenderer(canvas) {
     ctx.restore();
   }
 
-  function drawApproachGlideslope(w, h, ac) {
-    // Show live PAPI lights & glideslope guidance card when approaching RWY 36
+  function drawApproachGlideslope(w, h, ac, mission) {
+    // Show live PAPI lights & glideslope guidance card only on approach phase or lined up south of RWY 36
     const distRwy = Math.hypot(ac.pos[0] - RUNWAY.centerX, ac.pos[2] - RUNWAY.southZ);
-    if (distRwy > 1350 || ac.pos[2] < RUNWAY.northZ - 100) return;
+    const onApproachCorridor = mission.phase === 'approach' || (ac.pos[2] > RUNWAY.southZ - 40 && Math.abs(ac.pos[0]) < 240);
+    if (!onApproachCorridor || distRwy > 1350 || ac.pos[2] < RUNWAY.northZ - 100) return;
 
     const papi = computePapiLights(ac.pos);
     const bx = w * 0.5 - 122;
@@ -1063,7 +1072,7 @@ export function createHudRenderer(canvas) {
       drawTargetIndicator(cssW, cssH, viewProj, ac, obj);
       drawCenterPitchLadder(cssW, cssH, ac, cameraMode);
       drawSpeedAndAltitudeTapes(cssW, cssH, ac, cameraMode);
-      drawApproachGlideslope(cssW, cssH, ac);
+      drawApproachGlideslope(cssW, cssH, ac, mission);
     }
     drawHeadingTape(cssW, ac.heading, targetBearing, mission.wind[0]);
     drawMissionHeader(cssW, mission, ac);

@@ -13,8 +13,8 @@ function seedTrail(ac, count = 28) {
     const back = scale3(ac.forward, -i * 2.1);
     const drop = [0, Math.sin(i * 0.08) * 0.25, 0];
     const base = add3(add3(ac.pos, back), drop);
-    ac.trailLeft.push(add3(add3(base, scale3(ac.right, -5.65)), scale3(ac.up, 0.46)));
-    ac.trailRight.push(add3(add3(base, scale3(ac.right, 5.65)), scale3(ac.up, 0.46)));
+    ac.trailLeft.push(add3(add3(base, scale3(ac.right, -5.68)), scale3(ac.up, 0.48)));
+    ac.trailRight.push(add3(add3(base, scale3(ac.right, 5.68)), scale3(ac.up, 0.48)));
   }
 }
 
@@ -22,25 +22,30 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
   if (!shotName) return false;
 
   if (shotName === 'cover') {
-    // 1. Hero Cover Shot (Chase View):
-    // Panoramic golden-hour vista overlooking the winding river valley, forested foothills,
-    // snow-capped alpine peaks, glowing sunset sky, and a curved chain of target rings ahead!
+    // 1. Hero Cover Shot (Chase View — Golden-Hour Panoramic Vista!):
+    // Sweeping bank over the golden coastal bay & river mouth looking WNW toward the glowing sunset sun,
+    // painted sunset clouds, snow-capped alpine peaks flanking the river valley, and glowing target rings!
     const mission = createMissionState(0);
-    mission.activeIndex = 1;
-    mission.ringsCleared = 1;
+    mission.activeIndex = 2;
+    mission.ringsCleared = 2;
     mission.streak = 2;
-    mission.score = 1650;
+    mission.score = 1850;
     mission.elapsed = 34;
     mission.rings[0].passed = true;
+    mission.rings[1].passed = true;
 
-    // Position the Crestline K-7 at an elevated alpine-valley sweep heading NW toward Gate 2 & snow peaks
-    const ring = mission.rings[1];
-    ring.pos[1] = 178;
-    const acPos = [ring.pos[0] + 68, ring.pos[1] + 24, ring.pos[2] + 195];
+    // Frame a luminous curve of rings sweeping across the sunlit bay mouth & mountain saddle
+    mission.rings[2].pos = [295, 168, 695];
+    mission.rings[2].dir = [-0.62, 0.02, -0.78];
+    mission.rings[3].pos = [90, 178, 355];
+    mission.rings[3].dir = [-0.46, 0.04, -0.89];
+    mission.rings[4].pos = [-90, 210, -85];
+    mission.rings[4].dir = [-0.34, 0.08, -0.94];
+
     const ac = createAircraftState({
-      pos: acPos,
-      heading: 340,
-      pitch: -4.2,
+      pos: [420, 172, 855],
+      heading: 318,
+      pitch: 1.5,
       roll: -16,
       speed: 74,
       throttle: 0.84,
@@ -49,9 +54,9 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
       fuel: 76,
       hull: 100,
     });
-    ac.controlSurfaces = { aileron: -0.45, elevator: 0.14, rudder: -0.14 };
+    ac.controlSurfaces = { aileron: -0.42, elevator: 0.14, rudder: -0.14 };
     ac.gForce = 1.4;
-    seedTrail(ac, 30);
+    seedTrail(ac, 32);
 
     renderer.camera.mode = 'chase';
     renderer.snapCamera(ac);
@@ -61,7 +66,8 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
 
   if (shotName === 'cockpit') {
     // 2. First-Person Cockpit View:
-    // Canyon Fuel Relay descending through sunlit mountain ridges toward a glowing Emerald Fuel Gate!
+    // Canyon Fuel Relay gliding across the sunlit river valley toward a glowing Emerald Fuel Gate
+    // with golden sunset clouds, shimmering river & snow-capped alpine peaks filling the canopy!
     const mission = createMissionState(1);
     mission.activeIndex = 1;
     mission.ringsCleared = 1;
@@ -70,12 +76,15 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
     mission.elapsed = 29;
     mission.rings[0].passed = true;
 
-    const ring = mission.rings[1];
-    ring.pos[1] = 162;
+    mission.rings[1].pos = [225, 178, 340];
+    mission.rings[1].dir = [-0.55, 0.02, -0.83];
+    mission.rings[2].pos = [40, 186, -40];
+    mission.rings[2].dir = [-0.40, 0.04, -0.92];
+
     const ac = createAircraftState({
-      pos: [ring.pos[0] + 38, ring.pos[1] + 20, ring.pos[2] + 180],
-      heading: 348,
-      pitch: -4.6,
+      pos: [338, 184, 515],
+      heading: 324,
+      pitch: 0.8,
       roll: -11,
       speed: 68,
       throttle: 0.58,
@@ -84,7 +93,7 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
       fuel: 38,
       hull: 92,
     });
-    ac.controlSurfaces = { aileron: -0.35, elevator: -0.18, rudder: -0.1 };
+    ac.controlSurfaces = { aileron: -0.34, elevator: -0.16, rudder: -0.1 };
 
     renderer.camera.mode = 'cockpit';
     renderer.snapCamera(ac);
@@ -93,8 +102,8 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
   }
 
   if (shotName === 'approach') {
-    // 3. Final Runway Approach (Exact 3.0-degree Glideslope = 2 WHITE · 2 RED PAPI Lights!):
-    // Descending over golden sunset bay onto Coastal Strip RWY 36 with tower, hangars & snow peaks behind!
+    // 3. Final Runway Approach (Exact 3.0-degree Glideslope = 2 RED · 2 WHITE PAPI Lights!):
+    // Descending over golden sunset bay onto Coastal Strip RWY 36 with painted "36", tower, hangars & alpine peaks!
     const mission = createMissionState(0);
     mission.activeIndex = mission.rings.length;
     mission.ringsCleared = mission.rings.length;
@@ -105,7 +114,6 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
     mission.rings.forEach((r) => { r.passed = true; });
     pushBanner(mission, 'FINAL APPROACH · RWY 36', 'PAPI ON GLIDESLOPE · GEAR & FLAPS DEPLOYED', '#46e8ff', 4.0);
 
-    // Distance to aim point (z = southZ - 95 = 1135) is 425m -> 425 * tan(3.0 deg) = 22.3m above runway elevation
     const ac = createAircraftState({
       pos: [-2, RUNWAY.elevation + 22.3, RUNWAY.southZ + 330],
       heading: 0.4,
@@ -131,8 +139,6 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
 
   if (shotName === 'sortie') {
     // 4. Clean Runway Rollout & Docked Sortie Debrief on Coastal Strip RWY 36!
-    // Clear view of the Crestline K-7 stopped on the runway with subtle tire smoke, control tower,
-    // hangars, alpine mountains ahead, and the translucent Sortie Complete / Mission Selector card!
     const mission = createMissionState(0);
     mission.activeIndex = mission.rings.length;
     mission.ringsCleared = mission.rings.length;
@@ -174,25 +180,24 @@ export function applyShowcaseShot(shotName, renderer, onStateReady) {
     ac.touchdownSinkMps = 1.4;
     ac.landingGrade = 'BUTTER';
 
-    // Crisp, subtle tire-touchdown puffs trailing behind the main landing gear
-    renderer.spawnParticles([-7.6, RUNWAY.elevation + 0.5, RUNWAY.southZ - 135], 4, {
-      color: [0.95, 0.93, 0.90],
-      size: 0.55,
-      spread: 1.4,
+    // Soft wispy FBM tire-touchdown smoke trails behind main gear
+    renderer.spawnParticles([-7.6, RUNWAY.elevation + 0.65, RUNWAY.southZ - 135], 5, {
+      color: [0.96, 0.92, 0.88],
+      size: 1.15,
+      spread: 2.2,
       life: 1.4,
-      emissive: 0.25,
+      emissive: 0.2,
     });
-    renderer.spawnParticles([-4.4, RUNWAY.elevation + 0.5, RUNWAY.southZ - 135], 4, {
-      color: [0.95, 0.93, 0.90],
-      size: 0.55,
-      spread: 1.4,
+    renderer.spawnParticles([-4.4, RUNWAY.elevation + 0.65, RUNWAY.southZ - 135], 5, {
+      color: [0.96, 0.92, 0.88],
+      size: 1.15,
+      spread: 2.2,
       life: 1.4,
-      emissive: 0.25,
+      emissive: 0.2,
     });
 
     renderer.camera.mode = 'chase';
     renderer.snapCamera(ac);
-    // Frame aircraft cleanly in the left-center on RWY 36 with tower, hangars & snow peaks unobstructed beside the debrief card
     renderer.camera.pos = [-16.0, RUNWAY.elevation + 5.8, RUNWAY.southZ - 118];
     renderer.camera.target = [11.0, RUNWAY.elevation + 5.2, RUNWAY.southZ - 178];
     renderer.camera.locked = true;

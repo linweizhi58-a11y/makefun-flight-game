@@ -1,5 +1,6 @@
 // Procedural 3D aircraft geometry for the Crestline K-7 alpine bush-racer.
-// Built as modular sub-meshes so ailerons, elevators, rudder, propeller, and landing gear animate live.
+// Uses smooth radial normals for sculpted fuselage & glossy glass canopy, crisp livery markings,
+// animated control surfaces, retractable landing gear, and a motion-blur propeller disc.
 
 import { cross3, norm3, sub3 } from './math.js';
 
@@ -8,16 +9,27 @@ function createBuilder() {
   const norm = [];
   const col = [];
 
+  function pushVert(p, n, c) {
+    pos.push(p[0], p[1], p[2]);
+    norm.push(n[0], n[1], n[2]);
+    col.push(c[0], c[1], c[2]);
+  }
+
   function tri(a, b, c, color) {
     const n = norm3(cross3(sub3(b, a), sub3(c, a)));
-    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
-    norm.push(n[0], n[1], n[2], n[0], n[1], n[2], n[0], n[1], n[2]);
-    col.push(color[0], color[1], color[2], color[0], color[1], color[2], color[0], color[1], color[2]);
+    pushVert(a, n, color);
+    pushVert(b, n, color);
+    pushVert(c, n, color);
   }
 
   function quad(a, b, c, d, color) {
     tri(a, b, c, color);
     tri(a, c, d, color);
+  }
+
+  function smoothQuad(a, b, c, d, na, nb, nc, nd, color) {
+    pushVert(a, na, color); pushVert(b, nb, color); pushVert(c, nc, color);
+    pushVert(a, na, color); pushVert(c, nc, color); pushVert(d, nd, color);
   }
 
   function box(cx, cy, cz, sx, sy, sz, color, topColor = color) {
@@ -32,7 +44,6 @@ function createBuilder() {
     quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], color);
   }
 
-  // Lofted fuselage/wing section connecting two 4-corner or N-point rings along Z or X
   function loftRings(ringA, ringB, color, capA = false, capB = false) {
     const n = ringA.length;
     for (let i = 0; i < n; i++) {
@@ -51,13 +62,34 @@ function createBuilder() {
     }
   }
 
-  function ovalRingZ(z, rx, ry, cy, segs = 10) {
-    const pts = [];
+  // Smooth-normal lofted section for gleaming curved aluminum fuselage & bubble canopy
+  function smoothLoftOval(specA, specB, color, segs = 16, capA = false, capB = false) {
+    const ringPts = (s) => {
+      const pts = [];
+      const nrms = [];
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        pts.push([ca * s.rx, s.cy + sa * s.ry, s.z]);
+        nrms.push(norm3([ca / Math.max(0.08, s.rx), sa / Math.max(0.08, s.ry), s.nz ?? 0]));
+      }
+      return { pts, nrms };
+    };
+    const A = ringPts(specA);
+    const B = ringPts(specB);
     for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      pts.push([Math.cos(a) * rx, cy + Math.sin(a) * ry, z]);
+      const j = (i + 1) % segs;
+      smoothQuad(A.pts[i], A.pts[j], B.pts[j], B.pts[i], A.nrms[i], A.nrms[j], B.nrms[j], B.nrms[i], color);
     }
-    return pts;
+    if (capA) {
+      const c = [0, specA.cy, specA.z];
+      for (let i = 0; i < segs; i++) tri(c, A.pts[(i + 1) % segs], A.pts[i], color);
+    }
+    if (capB) {
+      const c = [0, specB.cy, specB.z];
+      for (let i = 0; i < segs; i++) tri(c, B.pts[i], B.pts[(i + 1) % segs], color);
+    }
   }
 
   function finish() {
@@ -68,172 +100,184 @@ function createBuilder() {
     };
   }
 
-  return { tri, quad, box, loftRings, ovalRingZ, finish };
+  return { tri, quad, box, loftRings, smoothLoftOval, finish };
 }
 
 // Local space: -Z is Nose (forward), +Z is Tail (aft), +X is Right wing, +Y is Up.
-// Wingspan ~ 11.4 m, Length ~ 8.6 m (slightly heroic proportions for crisp readability in chase view).
 export function buildAircraftMeshes() {
-  const ivory = [0.94, 0.92, 0.87];
-  const slate = [0.17, 0.20, 0.25];
-  const crimson = [0.89, 0.25, 0.14];
-  const amber = [0.97, 0.68, 0.18];
-  const silver = [0.74, 0.78, 0.82];
-  const canopyGlass = [0.16, 0.36, 0.52];
-  const rubber = [0.10, 0.11, 0.13];
+  const pearl = [0.95, 0.93, 0.89];
+  const slate = [0.15, 0.18, 0.23];
+  const charcoal = [0.22, 0.25, 0.30];
+  const crimson = [0.88, 0.22, 0.13];
+  const gold = [0.98, 0.70, 0.20];
+  const silver = [0.80, 0.84, 0.88];
+  const rubber = [0.09, 0.10, 0.12];
+  const canopyTint = [0.14, 0.32, 0.48];
 
-  // 1. Main Airframe
+  // 1. Sculpted Smooth-Normal Main Airframe
   const body = createBuilder();
 
-  // Sculpted fuselage stations from nose (-Z) to tail (+Z)
-  const rNose = body.ovalRingZ(-4.15, 0.22, 0.20, 0.02, 10);
-  const rCowl = body.ovalRingZ(-3.35, 0.64, 0.58, 0.04, 10);
-  const rFront = body.ovalRingZ(-1.85, 0.76, 0.72, 0.08, 10);
-  const rMid = body.ovalRingZ(-0.15, 0.74, 0.70, 0.08, 10);
-  const rAft = body.ovalRingZ(2.25, 0.44, 0.48, 0.14, 10);
-  const rTail = body.ovalRingZ(4.25, 0.14, 0.26, 0.24, 10);
+  const stNose = { z: -4.18, rx: 0.24, ry: 0.22, cy: 0.02, nz: -0.55 };
+  const stCowl = { z: -3.35, rx: 0.65, ry: 0.59, cy: 0.04, nz: -0.22 };
+  const stFront = { z: -1.85, rx: 0.77, ry: 0.73, cy: 0.08, nz: -0.04 };
+  const stMid = { z: -0.15, rx: 0.75, ry: 0.71, cy: 0.08, nz: 0.04 };
+  const stAft = { z: 2.25, rx: 0.44, ry: 0.48, cy: 0.14, nz: 0.14 };
+  const stTail = { z: 4.25, rx: 0.15, ry: 0.26, cy: 0.24, nz: 0.26 };
 
-  body.loftRings(rNose, rCowl, crimson, true, false);
-  body.loftRings(rCowl, rFront, ivory, false, false);
-  body.loftRings(rFront, rMid, ivory, false, false);
-  body.loftRings(rMid, rAft, ivory, false, false);
-  body.loftRings(rAft, rTail, crimson, false, true);
+  body.smoothLoftOval(stNose, stCowl, crimson, 16, true, false);
+  body.smoothLoftOval(stCowl, stFront, pearl, 16, false, false);
+  body.smoothLoftOval(stFront, stMid, pearl, 16, false, false);
+  body.smoothLoftOval(stMid, stAft, pearl, 16, false, false);
+  body.smoothLoftOval(stAft, stTail, crimson, 16, false, true);
 
-  // Side racing livery accent stripes along fuselage flanks
+  // Tapered metallic fuselage livery racing stripes & tail number band ("07")
   for (const side of [-1, 1]) {
-    body.box(side * 0.74, 0.06, -0.8, 0.08, 0.22, 3.2, crimson);
-    body.box(side * 0.75, -0.09, -0.8, 0.08, 0.09, 3.1, amber);
+    body.box(side * 0.74, 0.08, -0.75, 0.07, 0.20, 3.3, crimson);
+    body.box(side * 0.75, -0.06, -0.75, 0.07, 0.08, 3.2, gold);
+    body.box(side * 0.58, 0.14, 1.35, 0.07, 0.14, 1.6, crimson);
+    body.box(side * 0.59, 0.04, 1.35, 0.07, 0.06, 1.5, gold);
+    // Engine cowl louvers & metallic exhaust manifold
+    body.box(side * 0.62, -0.05, -2.85, 0.08, 0.28, 0.62, charcoal);
+    body.box(side * 0.45, -0.36, -2.55, 0.16, 0.16, 0.96, silver);
   }
 
-  // Dark anti-glare nose cowl deck & engine intake scoop
-  body.box(0, 0.62, -2.55, 0.66, 0.14, 1.45, slate);
-  body.box(0, -0.52, -3.15, 0.56, 0.24, 0.85, slate);
+  // Dark anti-glare nose cowl deck, chin radiator scoop & cockpit interior seat headrest
+  body.box(0, 0.63, -2.55, 0.64, 0.12, 1.48, slate);
+  body.box(0, -0.54, -3.12, 0.58, 0.24, 0.88, slate);
+  body.box(0, -0.54, -3.54, 0.46, 0.16, 0.08, [0.06, 0.08, 0.10]);
+  // Interior pilot seat & instrument glare coaming visible inside bubble canopy
+  body.box(0, 0.78, -0.45, 0.48, 0.42, 0.20, charcoal);
+  body.box(0, 0.76, -1.35, 0.66, 0.24, 0.45, slate);
+  // Canopy frame bows & dorsal VHF blade antenna
+  body.box(0, 1.15, -0.58, 1.04, 0.09, 0.12, slate);
+  body.box(0, 0.84, -1.72, 0.98, 0.09, 0.12, slate);
+  body.box(0, 0.86, 1.65, 0.05, 0.48, 0.24, pearl);
 
-  // Bubble canopy glass + canopy spine arch + cockpit coaming
-  const c0 = body.ovalRingZ(-1.85, 0.54, 0.26, 0.58, 8);
-  const c1 = body.ovalRingZ(-0.95, 0.60, 0.52, 0.68, 8);
-  const c2 = body.ovalRingZ(0.25, 0.56, 0.46, 0.66, 8);
-  const c3 = body.ovalRingZ(1.45, 0.30, 0.22, 0.48, 8);
-  body.loftRings(c0, c1, canopyGlass, true, false);
-  body.loftRings(c1, c2, canopyGlass, false, false);
-  body.loftRings(c2, c3, canopyGlass, false, true);
-  // Canopy structural bow frame
-  body.box(0, 1.15, -0.55, 1.02, 0.09, 0.12, slate);
-  body.box(0, 0.84, -1.70, 0.96, 0.09, 0.12, slate);
-
-  // Swept tapered Main Wings (Left & Right) with airfoil cross-section
+  // Swept tapered Main Wings (Left & Right) with racing chevrons & registration markings ("K7")
   for (const side of [-1, 1]) {
     const airfoil = (x, chord, thick, zLead, yOff) => [
-      [x, yOff + thick * 0.15, zLead],
-      [x, yOff + thick * 0.65, zLead + chord * 0.30],
-      [x, yOff + thick * 0.30, zLead + chord * 0.82],
+      [x, yOff + thick * 0.14, zLead],
+      [x, yOff + thick * 0.66, zLead + chord * 0.28],
+      [x, yOff + thick * 0.34, zLead + chord * 0.78],
       [x, yOff - thick * 0.05, zLead + chord],
-      [x, yOff - thick * 0.32, zLead + chord * 0.35],
+      [x, yOff - thick * 0.32, zLead + chord * 0.34],
     ];
-    const root = airfoil(side * 0.68, 2.05, 0.34, -1.35, 0.18);
-    const midW = airfoil(side * 3.15, 1.68, 0.25, -1.05, 0.32);
-    const tip = airfoil(side * 5.65, 1.08, 0.15, -0.62, 0.48);
+    const root = airfoil(side * 0.68, 2.08, 0.34, -1.36, 0.18);
+    const midW = airfoil(side * 3.18, 1.70, 0.25, -1.04, 0.32);
+    const tip = airfoil(side * 5.68, 1.10, 0.15, -0.60, 0.48);
 
     if (side > 0) {
-      body.loftRings(root, midW, ivory, false, false);
-      body.loftRings(midW, tip, ivory, false, true);
+      body.loftRings(root, midW, pearl, false, false);
+      body.loftRings(midW, tip, pearl, false, true);
     } else {
-      body.loftRings(midW, root, ivory, false, false);
-      body.loftRings(tip, midW, ivory, true, false);
+      body.loftRings(midW, root, pearl, false, false);
+      body.loftRings(tip, midW, pearl, true, false);
     }
 
-    // Crimson racing wingtip chevrons & wingtip winglets/pods
-    body.box(side * 4.55, 0.52, -0.18, 1.45, 0.06, 1.12, crimson);
-    body.box(side * 5.72, 0.62, -0.15, 0.14, 0.44, 1.05, crimson);
-    // Wingtip fairing pod
-    body.box(side * 5.72, 0.44, -0.18, 0.22, 0.20, 1.38, slate);
-    // Flaps inner trailing visual trim
+    // Crisp upper-wing livery: crimson outer wingtip band + gold sunburst stripe + dark slate code mark
+    body.box(side * 4.62, 0.52, -0.16, 1.52, 0.055, 1.16, crimson);
+    body.box(side * 3.74, 0.47, -0.22, 0.24, 0.055, 1.38, gold);
+    // Stylized geometric registration bars on wing top ("07")
+    body.box(side * 2.45, 0.42, -0.34, 0.74, 0.04, 0.14, slate);
+    body.box(side * 2.45, 0.42, -0.02, 0.74, 0.04, 0.14, slate);
+    body.box(side * 2.74, 0.42, -0.18, 0.14, 0.04, 0.44, slate);
+
+    // Sculpted wingtip canted winglets & aerodynamic tip pods
+    body.box(side * 5.75, 0.64, -0.14, 0.13, 0.48, 1.06, crimson);
+    body.box(side * 5.75, 0.44, -0.18, 0.24, 0.22, 1.44, silver);
+    // Silver flap track fairing & underwing structural strut
     body.box(side * 1.95, 0.24, 0.68, 2.15, 0.09, 0.34, silver);
-    // Underwing aerodynamic strut
-    body.box(side * 2.05, -0.12, -0.32, 2.35, 0.08, 0.14, slate);
+    body.box(side * 2.05, -0.12, -0.32, 2.38, 0.08, 0.14, charcoal);
   }
+  // Pitot tube on port wing leading edge
+  body.box(-3.6, 0.32, -1.35, 0.06, 0.06, 0.72, silver);
 
-  // Horizontal Tail Stabilizer (fixed front part)
+  // Horizontal Tail Stabilizer with crimson wingtip trim
   for (const side of [-1, 1]) {
-    body.box(side * 1.15, 0.32, 3.62, 1.95, 0.11, 0.72, ivory, ivory);
-    body.box(side * 1.95, 0.34, 3.65, 0.38, 0.12, 0.74, crimson);
+    body.box(side * 1.15, 0.32, 3.62, 1.98, 0.11, 0.74, pearl, pearl);
+    body.box(side * 1.96, 0.34, 3.64, 0.42, 0.12, 0.76, crimson);
+    body.box(side * 1.66, 0.34, 3.64, 0.12, 0.12, 0.75, gold);
   }
 
-  // Vertical Tail Fin (swept crimson & ivory crest)
+  // Swept Vertical Tail Fin with crimson & gold speed flash
   const vBase = [
-    [-0.10, 0.35, 2.55], [0.10, 0.35, 2.55],
-    [0.10, 0.35, 3.95], [-0.10, 0.35, 3.95],
+    [-0.10, 0.35, 2.52], [0.10, 0.35, 2.52],
+    [0.10, 0.35, 3.96], [-0.10, 0.35, 3.96],
   ];
   const vTop = [
-    [-0.07, 2.12, 3.45], [0.07, 2.12, 3.45],
-    [0.07, 2.12, 4.18], [-0.07, 2.12, 4.18],
+    [-0.07, 2.16, 3.45], [0.07, 2.16, 3.45],
+    [0.07, 2.16, 4.20], [-0.07, 2.16, 4.20],
   ];
   body.loftRings(vBase, vTop, crimson, false, true);
-  // Amber tail stripe
-  body.box(0, 1.55, 3.65, 0.19, 0.24, 0.72, amber);
+  body.box(0, 1.56, 3.66, 0.19, 0.22, 0.74, gold);
+  body.box(0, 1.24, 3.52, 0.19, 0.12, 0.86, pearl);
 
-  // Exhaust pipes & glowing engine thruster ring
-  for (const side of [-1, 1]) {
-    body.box(side * 0.45, -0.35, -2.55, 0.16, 0.16, 0.95, slate);
-  }
+  // 2. Dedicated Smooth-Normal Glossy Glass Bubble Canopy
+  const canopy = createBuilder();
+  const c0 = { z: -1.86, rx: 0.54, ry: 0.26, cy: 0.58, nz: -0.45 };
+  const c1 = { z: -0.95, rx: 0.61, ry: 0.53, cy: 0.68, nz: -0.12 };
+  const c2 = { z: 0.26, rx: 0.57, ry: 0.47, cy: 0.66, nz: 0.15 };
+  const c3 = { z: 1.48, rx: 0.30, ry: 0.22, cy: 0.48, nz: 0.45 };
+  canopy.smoothLoftOval(c0, c1, canopyTint, 16, true, false);
+  canopy.smoothLoftOval(c1, c2, canopyTint, 16, false, false);
+  canopy.smoothLoftOval(c2, c3, canopyTint, 16, false, true);
 
-  // 2. Animated Ailerons (pivoted around local origin [0, 0, 0], placed at hinge point in renderer)
+  // 3. Hinged Control Surfaces
   const aileronL = createBuilder();
-  aileronL.box(-1.05, 0, 0.20, 2.05, 0.09, 0.40, crimson);
+  aileronL.box(-1.05, 0, 0.20, 2.08, 0.09, 0.40, crimson);
   const aileronR = createBuilder();
-  aileronR.box(1.05, 0, 0.20, 2.05, 0.09, 0.40, crimson);
+  aileronR.box(1.05, 0, 0.20, 2.08, 0.09, 0.40, crimson);
 
-  // 3. Animated Elevator
   const elevator = createBuilder();
-  elevator.box(0, 0, 0.22, 3.95, 0.09, 0.44, crimson);
+  elevator.box(0, 0, 0.22, 3.98, 0.09, 0.44, crimson);
 
-  // 4. Animated Rudder
   const rudder = createBuilder();
-  rudder.box(0, 0.78, 0.26, 0.12, 1.56, 0.52, ivory);
+  rudder.box(0, 0.80, 0.26, 0.12, 1.58, 0.52, pearl);
 
-  // 5. Spinning Propeller & Metallic Spinner (pivoted at nose [0, 0.02, -4.25])
+  // 4. Polished Spinner + 3-Blade Propeller (blades visible at idle; high RPM uses motion-blur disc)
+  const spinner = createBuilder();
+  spinner.smoothLoftOval(
+    { z: 0.18, rx: 0.33, ry: 0.33, cy: 0, nz: 0.1 },
+    { z: -0.48, rx: 0.05, ry: 0.05, cy: 0, nz: -0.9 },
+    silver, 14, true, true,
+  );
   const prop = createBuilder();
-  const sp0 = prop.ovalRingZ(0.18, 0.32, 0.32, 0, 10);
-  const sp1 = prop.ovalRingZ(-0.46, 0.04, 0.04, 0, 10);
-  prop.loftRings(sp0, sp1, silver, true, true);
-  // Three swept blades with yellow warning tips
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const b0 = [ca * 0.22 - sa * 0.08, sa * 0.22 + ca * 0.08, -0.02];
-    const b1 = [ca * 0.22 + sa * 0.08, sa * 0.22 - ca * 0.08, -0.05];
-    const b2 = [ca * 1.18 + sa * 0.05, sa * 1.18 - ca * 0.05, -0.05];
-    const b3 = [ca * 1.18 - sa * 0.05, sa * 1.18 + ca * 0.05, -0.02];
+    const b0 = [ca * 0.22 - sa * 0.07, sa * 0.22 + ca * 0.07, -0.02];
+    const b1 = [ca * 0.22 + sa * 0.07, sa * 0.22 - ca * 0.07, -0.05];
+    const b2 = [ca * 1.18 + sa * 0.04, sa * 1.18 - ca * 0.04, -0.05];
+    const b3 = [ca * 1.18 - sa * 0.04, sa * 1.18 + ca * 0.04, -0.02];
     prop.quad(b0, b1, b2, b3, slate);
     prop.quad(b3, b2, b1, b0, slate);
-    // Yellow blade tip
-    const t0 = [ca * 1.18 - sa * 0.05, sa * 1.18 + ca * 0.05, -0.02];
-    const t1 = [ca * 1.18 + sa * 0.05, sa * 1.18 - ca * 0.05, -0.05];
+    const t0 = [ca * 1.18 - sa * 0.04, sa * 1.18 + ca * 0.04, -0.02];
+    const t1 = [ca * 1.18 + sa * 0.04, sa * 1.18 - ca * 0.04, -0.05];
     const t2 = [ca * 1.38 + sa * 0.03, sa * 1.38 - ca * 0.03, -0.05];
     const t3 = [ca * 1.38 - sa * 0.03, sa * 1.38 + ca * 0.03, -0.02];
-    prop.quad(t0, t1, t2, t3, amber);
-    prop.quad(t3, t2, t1, t0, amber);
+    prop.quad(t0, t1, t2, t3, gold);
+    prop.quad(t3, t2, t1, t0, gold);
   }
 
-  // 6. Retractable Tricycle Landing Gear (pivoted under belly)
+  // 5. Retractable Tricycle Landing Gear with wheel fairings
   const gear = createBuilder();
-  // Nose gear strut + wheel
   gear.box(0, -0.52, -2.55, 0.14, 0.88, 0.14, silver);
   gear.box(0, -0.96, -2.55, 0.24, 0.44, 0.44, rubber);
-  // Main left & right gear struts + fairings + wheels
   for (const side of [-1, 1]) {
     gear.box(side * 1.38, -0.46, -0.18, 0.16, 0.92, 0.18, silver);
     gear.box(side * 1.48, -0.94, -0.18, 0.28, 0.56, 0.56, rubber);
-    gear.box(side * 1.48, -0.82, -0.18, 0.32, 0.26, 0.68, crimson);
+    gear.box(side * 1.48, -0.82, -0.18, 0.34, 0.28, 0.72, crimson);
   }
 
   return {
     airframe: body.finish(),
+    canopy: canopy.finish(),
     aileronL: aileronL.finish(),
     aileronR: aileronR.finish(),
     elevator: elevator.finish(),
     rudder: rudder.finish(),
+    spinner: spinner.finish(),
     propeller: prop.finish(),
     gear: gear.finish(),
   };

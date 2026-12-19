@@ -362,17 +362,41 @@ export function buildLandmarksMesh() {
     }
   }
 
+  // Painted runway designation "36" near RWY 36 South threshold
+  const nZ = zS - 44;
+  const bar = (x0, x1, z0, z1) => pushQuad(pos, norm, col, [x0, yR + 0.06, z0], [x1, yR + 0.06, z0], [x1, yR + 0.06, z1], [x0, yR + 0.06, z1], white);
+  // Digit "3" (left of center: x = -7.5 .. -1.8)
+  bar(-7.5, -1.8, nZ - 9.0, nZ - 11.2);
+  bar(-7.0, -1.8, nZ - 3.6, nZ - 5.6);
+  bar(-7.5, -1.8, nZ + 1.8, nZ - 0.4);
+  bar(-3.7, -1.8, nZ + 1.8, nZ - 11.2);
+  // Digit "6" (right of center: x = 1.8 .. 7.5)
+  bar(1.8, 7.5, nZ - 9.0, nZ - 11.2);
+  bar(1.8, 7.5, nZ - 3.6, nZ - 5.6);
+  bar(1.8, 7.5, nZ + 1.8, nZ - 0.4);
+  bar(1.8, 3.7, nZ + 1.8, nZ - 11.2);
+  bar(5.6, 7.5, nZ + 1.8, nZ - 5.6);
+
+  // Subtle dark rubber tire-skid streaks in the touchdown zone
+  for (let i = -2; i <= 2; i++) {
+    const sx = i * 2.8;
+    pushQuad(pos, norm, col,
+      [sx - 0.85, yR + 0.03, zS - 66], [sx + 0.85, yR + 0.03, zS - 66],
+      [sx + 0.65, yR + 0.03, zS - 134], [sx - 0.65, yR + 0.03, zS - 134],
+      [0.09, 0.10, 0.11]);
+  }
+
   // Aim-point touchdown blocks near RWY 36 threshold
   for (const side of [-1, 1]) {
-    const bx = side * 8.5;
+    const bx = side * 9.2;
     pushQuad(pos, norm, col,
-      [bx - 2.6, yR + 0.05, zS - 72], [bx + 2.6, yR + 0.05, zS - 72],
-      [bx + 2.6, yR + 0.05, zS - 104], [bx - 2.6, yR + 0.05, zS - 104],
+      [bx - 2.4, yR + 0.05, zS - 76], [bx + 2.4, yR + 0.05, zS - 76],
+      [bx + 2.4, yR + 0.05, zS - 108], [bx - 2.4, yR + 0.05, zS - 108],
       white);
   }
 
   // Dashed centerline stripes
-  for (let z = zS - 48; z > zN + 48; z -= 34) {
+  for (let z = zS - 64; z > zN + 48; z -= 34) {
     pushQuad(pos, norm, col,
       [-0.75, yR + 0.05, z], [0.75, yR + 0.05, z],
       [0.75, yR + 0.05, z - 17], [-0.75, yR + 0.05, z - 17],
@@ -381,30 +405,41 @@ export function buildLandmarksMesh() {
 
   // Taxiway & Hangar Apron on the East (+X) side
   pushQuad(pos, norm, col,
-    [hw, yR - 0.02, 1020], [hw + 76, yR - 0.02, 1020],
-    [hw + 76, yR - 0.02, 825], [hw, yR - 0.02, 825],
-    [0.21, 0.22, 0.24]);
-  // Yellow taxiway centerline
+    [hw, yR - 0.02, 1025], [hw + 82, yR - 0.02, 1025],
+    [hw + 82, yR - 0.02, 820], [hw, yR - 0.02, 820],
+    [0.20, 0.21, 0.23]);
+  // Yellow taxiway centerline & hold-short bars
   pushQuad(pos, norm, col,
-    [hw + 2, yR + 0.03, 926], [hw + 68, yR + 0.03, 926],
-    [hw + 68, yR + 0.03, 924.2], [hw + 2, yR + 0.03, 924.2],
+    [hw + 2, yR + 0.03, 926], [hw + 70, yR + 0.03, 926],
+    [hw + 70, yR + 0.03, 924.2], [hw + 2, yR + 0.03, 924.2],
+    amber);
+  pushQuad(pos, norm, col,
+    [hw + 8, yR + 0.04, 940], [hw + 9.4, yR + 0.04, 940],
+    [hw + 9.4, yR + 0.04, 910], [hw + 8, yR + 0.04, 910],
     amber);
 
-  // Airfield Control Tower (East side of midfield)
+  // Airfield Control Tower (East side of midfield, architectural multi-tier design)
   const tx = 72;
   const tz = 875;
   const base = RUNWAY.elevation;
-  pushBox(pos, norm, col, tx, base + 9, tz, 11, 18, 11, [0.85, 0.83, 0.78], [0.78, 0.76, 0.72]);
-  pushBox(pos, norm, col, tx, base + 20.5, tz, 14.5, 5.2, 14.5, [0.16, 0.34, 0.44], [0.22, 0.42, 0.52]);
-  pushBox(pos, norm, col, tx, base + 24.2, tz, 16, 1.8, 16, [0.82, 0.24, 0.18], [0.88, 0.30, 0.22]);
-  pushCylinder(pos, norm, col, tx, base + 25.1, base + 31.5, tz, 0.5, 0.2, 6, [0.92, 0.92, 0.90]);
+  pushBox(pos, norm, col, tx, base + 2.2, tz, 15, 4.4, 15, [0.56, 0.55, 0.52], [0.64, 0.62, 0.59]);
+  pushBox(pos, norm, col, tx, base + 10.5, tz, 10.5, 16, 10.5, [0.87, 0.84, 0.78], [0.78, 0.76, 0.72]);
+  // Observation walkway collar & angled tinted glass cab with warm interior console glow
+  pushBox(pos, norm, col, tx, base + 18.8, tz, 16.4, 1.2, 16.4, [0.42, 0.45, 0.48]);
+  pushBox(pos, norm, col, tx, base + 21.8, tz, 14.2, 4.8, 14.2, [0.16, 0.36, 0.48], [0.22, 0.42, 0.52]);
+  pushBox(pos, norm, col, tx, base + 21.0, tz, 14.5, 1.1, 14.5, [0.95, 0.74, 0.34]);
+  pushBox(pos, norm, col, tx, base + 25.0, tz, 16.8, 1.8, 16.8, [0.86, 0.24, 0.16], [0.90, 0.30, 0.20]);
+  pushCylinder(pos, norm, col, tx, base + 25.9, base + 33.0, tz, 0.55, 0.18, 6, [0.92, 0.92, 0.90]);
+  pushBox(pos, norm, col, tx, base + 28.6, tz, 5.2, 1.0, 1.0, [0.94, 0.92, 0.88]);
 
-  // Twin Hangars with crisp corrugated teal/slate roofs
+  // Twin Hangars with crisp ribbed roofs, structural pilasters & warm lit bay interiors
   for (const hz of [945, 995]) {
-    pushBox(pos, norm, col, 78, base + 6.5, hz, 30, 13, 26, [0.74, 0.72, 0.68], [0.34, 0.38, 0.44]);
-    pushBox(pos, norm, col, 78, base + 14.2, hz, 32, 2.6, 28, [0.76, 0.28, 0.20], [0.82, 0.34, 0.24]);
-    // Open dark hangar bay door facing the runway
-    pushBox(pos, norm, col, 62.8, base + 5.2, hz, 0.8, 10, 18, [0.12, 0.14, 0.18]);
+    pushBox(pos, norm, col, 78, base + 6.5, hz, 30, 13, 26, [0.78, 0.75, 0.70], [0.34, 0.38, 0.44]);
+    pushBox(pos, norm, col, 78, base + 14.0, hz, 32.5, 2.2, 28.5, [0.82, 0.27, 0.18], [0.86, 0.32, 0.22]);
+    pushBox(pos, norm, col, 78, base + 15.5, hz, 24, 1.4, 24, [0.32, 0.36, 0.42], [0.38, 0.42, 0.48]);
+    // Recessed hangar door frame + warm sodium work light strip above door
+    pushBox(pos, norm, col, 62.8, base + 5.0, hz, 0.9, 9.8, 18.4, [0.10, 0.12, 0.16]);
+    pushBox(pos, norm, col, 62.6, base + 10.6, hz, 0.8, 0.8, 16.0, [1.0, 0.82, 0.44]);
   }
 
   // Windsock pole near RWY 36 threshold (West side)
@@ -422,32 +457,37 @@ export function buildLandmarksMesh() {
   pushCylinder(pos, norm, col, lhX, lhY + 32, lhY + 37, lhZ, 4.2, 4.2, 10, [1.0, 0.86, 0.45]);
   pushCylinder(pos, norm, col, lhX, lhY + 37, lhY + 42, lhZ, 4.8, 0.2, 10, [0.76, 0.18, 0.15]);
 
-  // Stylized alpine pine tree clusters across foothills & airfield perimeter (gives crisp speed & altitude scale)
-  const treeColorA = [0.11, 0.26, 0.15];
-  const treeColorB = [0.15, 0.31, 0.17];
-  const trunkColor = [0.30, 0.21, 0.14];
+  // Rich alpine conifer forest clusters along foothills, riverbanks & airfield perimeter
+  const treePalette = [
+    [0.10, 0.25, 0.14],
+    [0.14, 0.31, 0.16],
+    [0.18, 0.34, 0.15],
+    [0.09, 0.22, 0.15],
+  ];
+  const trunkColor = [0.28, 0.19, 0.12];
   let seed = 1337;
   const nextRand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 760; i++) {
     const txPos = (nextRand() - 0.5) * 4400;
-    const tzPos = -2200 + nextRand() * 3450;
+    const tzPos = -2200 + nextRand() * 3480;
     // Keep airfield & approach clear
-    if (Math.abs(txPos) < 135 && tzPos > 520 && tzPos < 1320) continue;
+    if (Math.abs(txPos) < 130 && tzPos > 520 && tzPos < 1320) continue;
     const h = sampleTerrainHeight(txPos, tzPos);
-    if (h < 14 || h > 195) continue;
+    if (h < 10 || h > 215) continue;
     const n = sampleTerrainNormal(txPos, tzPos);
-    if (n[1] < 0.82) continue;
+    if (n[1] < 0.78) continue;
 
-    const scale = 0.85 + nextRand() * 0.95;
-    const canopyR = 5.4 * scale;
+    const scale = 0.80 + nextRand() * 1.15;
+    const canopyR = 5.6 * scale;
     const canopyH = 16.5 * scale;
-    const tc = i % 2 === 0 ? treeColorA : treeColorB;
-    pushCylinder(pos, norm, col, txPos, h - 1, h + 3.5 * scale, tzPos, 1.1 * scale, 0.8 * scale, 5, trunkColor);
-    pushCylinder(pos, norm, col, txPos, h + 3.2 * scale, h + canopyH, tzPos, canopyR, 0.1, 6, tc);
-    pushCylinder(pos, norm, col, txPos, h + 8.5 * scale, h + canopyH * 1.25, tzPos, canopyR * 0.72, 0.1, 6, tc);
+    const tc = treePalette[i % treePalette.length];
+    pushCylinder(pos, norm, col, txPos, h - 1.2, h + 3.2 * scale, tzPos, 1.05 * scale, 0.75 * scale, 5, trunkColor);
+    pushCylinder(pos, norm, col, txPos, h + 2.8 * scale, h + canopyH * 0.92, tzPos, canopyR, 0.3 * scale, 6, tc);
+    pushCylinder(pos, norm, col, txPos, h + 7.2 * scale, h + canopyH * 1.22, tzPos, canopyR * 0.74, 0.2 * scale, 6, tc);
+    pushCylinder(pos, norm, col, txPos, h + 11.4 * scale, h + canopyH * 1.48, tzPos, canopyR * 0.46, 0.1, 6, tc);
   }
 
   return {
