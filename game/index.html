@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloudridge Run — Alpine &amp; Coastal Flight</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="viewport">
+    <canvas id="gl-canvas" aria-label="3D flight scene"></canvas>
+    <canvas id="hud-canvas" aria-label="Aircraft cockpit HUD"></canvas>
+
+    <!-- Title & Sortie Selector Overlay -->
+    <section id="title-overlay" class="overlay-panel">
+      <div class="title-card">
+        <div class="eyebrow">CRESTLINE K-7 · GOLDEN HOUR SORTIE</div>
+        <h1>CLOUDRIDGE RUN</h1>
+        <p class="tagline">Fly canyon rings, manage throttle &amp; fuel, and stick clean landings on Coastal Strip RWY 36.</p>
+
+        <div id="mission-list" class="mission-list" role="radiogroup" aria-label="Select Sortie"></div>
+
+        <div class="controls-grid">
+          <div><span>W / S · ↑ / ↓</span> Pitch</div>
+          <div><span>A / D · ← / →</span> Roll</div>
+          <div><span>Q / E</span> Rudder Yaw</div>
+          <div><span>SHIFT / CTRL · Wheel</span> Throttle</div>
+          <div><span>F / G / B</span> Flaps · Gear · Brakes</div>
+          <div><span>C · 1 / 2 · V</span> Chase / Cockpit · Mouse</div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-launch" class="btn-primary" type="button">LAUNCH SORTIE</button>
+          <button id="btn-cam-mode" class="btn-secondary" type="button">VIEW: CHASE</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause Overlay -->
+    <section id="pause-overlay" class="overlay-panel hidden">
+      <div class="modal-card">
+        <div class="eyebrow">FLIGHT PAUSED</div>
+        <h2 id="pause-mission-name">Cloudridge Ring Run</h2>
+        <p class="modal-sub">Controls: W/S Pitch · A/D Roll · Q/E Yaw · Shift/Ctrl Throttle · F Flaps · G Gear · B Brakes · C Camera · M Audio</p>
+        <div class="action-row">
+          <button id="btn-resume" class="btn-primary" type="button">RESUME FLIGHT</button>
+          <button id="btn-restart-pause" class="btn-secondary" type="button">RESTART</button>
+          <button id="btn-menu-pause" class="btn-secondary" type="button">SORTIE MENU</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Docked Debrief Card (keeps live 3D runway & aircraft clearly visible!) -->
+    <section id="debrief-overlay" class="debrief-dock hidden">
+      <div class="debrief-card">
+        <div id="debrief-badge" class="eyebrow">SORTIE COMPLETE · RWY 36</div>
+        <h2 id="debrief-title">TOUCHDOWN · BUTTER</h2>
+        <p id="debrief-subtitle" class="modal-sub">Clean glideslope landing on Coastal Strip RWY 36.</p>
+
+        <div id="debrief-stats" class="stats-grid"></div>
+
+        <div class="debrief-missions">
+          <div class="mini-label">SELECT NEXT SORTIE</div>
+          <div id="debrief-mission-tabs" class="mini-tabs"></div>
+        </div>
+
+        <div class="action-row">
+          <button id="btn-fly-next" class="btn-primary" type="button">FLY AGAIN</button>
+          <button id="btn-debrief-menu" class="btn-secondary" type="button">MENU</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
