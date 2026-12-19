@@ -10,6 +10,7 @@ import {
   LIGHTHOUSE_POS, RUNWAY, SEA_LEVEL, WORLD_HALF, buildLandmarksMesh, buildTerrainMesh,
 } from './terrain.js';
 import { buildAircraftMeshes } from './aircraftModel.js';
+import { buildCockpitMeshes } from './cockpitModel.js';
 import { computePapiLights } from './flightModel.js';
 import {
   CLOUD_FS, CLOUD_VS, GLOW_FS, GLOW_VS, LIT_FS, LIT_VS, POST_FS, POST_VS,
@@ -292,6 +293,13 @@ export function createRenderer(canvas) {
     headlight: uploadMesh(gl, rawAircraft.headlight),
     debris: uploadMesh(gl, rawAircraft.debris),
   };
+  const rawCockpit = buildCockpitMeshes();
+  const cockpitMeshes = {
+    tub: uploadMesh(gl, rawCockpit.tub),
+    glass: uploadMesh(gl, rawCockpit.glass),
+    stick: uploadMesh(gl, rawCockpit.stick),
+    throttle: uploadMesh(gl, rawCockpit.throttle),
+  };
   const ringMesh = uploadMesh(gl, buildRingMesh(1.0, 0.082, 32, 10));
   const sphereMesh = uploadMesh(gl, buildSphereMesh(6, 10));
   const cloudPuffs = buildCloudBillboards();
@@ -305,6 +313,7 @@ export function createRenderer(canvas) {
     initialized: false,
     locked: false,
     viewProj: mat4Identity(),
+    acModelMat: mat4Identity(),
   };
 
   const particles = [];
@@ -562,8 +571,9 @@ export function createRenderer(canvas) {
     }
 
     if (camera.mode === 'cockpit') {
-      const eye = add3(add3(ac.pos, scale3(ac.up, 1.04)), scale3(ac.forward, 0.65));
-      const look = add3(eye, scale3(ac.forward, 120));
+      // Pilot eye inside 3D cockpit tub framing HUD combiner, all 3 backlit MFDs, left throttle & right sidestick
+      const eye = add3(add3(ac.pos, scale3(ac.up, 1.13)), scale3(ac.forward, 0.54));
+      const look = add3(add3(eye, scale3(ac.forward, 120)), scale3(ac.up, -14.8));
       camera.pos = eye;
       camera.target = look;
       camera.up = [...ac.up];
@@ -650,9 +660,10 @@ export function createRenderer(canvas) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const aspect = w / h;
-    const baseFov = camera.fovOverride ?? (camera.mode === 'cockpit' ? 66 : 56 + clamp((ac.airspeed - 55) * 0.15, -4, 9));
+    const baseFov = camera.fovOverride ?? (camera.mode === 'cockpit' ? 68 : 56 + clamp((ac.airspeed - 55) * 0.15, -4, 9));
     const fovRad = (baseFov * Math.PI) / 180;
-    const proj = mat4Perspective(fovRad, aspect, 0.45, 7600);
+    const nearClip = camera.mode === 'cockpit' ? 0.10 : 0.45;
+    const proj = mat4Perspective(fovRad, aspect, nearClip, 7600);
     const view = mat4LookAt(camera.pos, camera.target, camera.up);
     const viewProj = mat4Multiply(proj, view);
     camera.viewProj = viewProj;
@@ -781,6 +792,7 @@ export function createRenderer(canvas) {
 
     // Crestline K-7 Aircraft (or scattered tumbling crash debris if destroyed!)
     const acModelMat = mat4FromBasis(ac.pos, ac.right, ac.up, ac.forward);
+    camera.acModelMat = acModelMat;
     const localToWorld = (lx, ly, lz) => [
       acModelMat[0] * lx + acModelMat[4] * ly + acModelMat[8] * lz + acModelMat[12],
       acModelMat[1] * lx + acModelMat[5] * ly + acModelMat[9] * lz + acModelMat[13],
@@ -798,7 +810,11 @@ export function createRenderer(canvas) {
       }
     } else if (camera.mode === 'chase') {
       drawMesh(aircraftMeshes.airframe, acModelMat, { matMode: 1.0 });
-      drawMesh(aircraftMeshes.canopy, acModelMat, { matMode: 2.0 });
+      // Semi-translucent sky-reflecting bubble canopy reveals sculpted pilot helmet & visor inside
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      drawMesh(aircraftMeshes.canopy, acModelMat, { matMode: 2.0, alpha: 0.72 });
+      gl.disable(gl.BLEND);
 
       const aDeflect = ac.controlSurfaces.aileron * 0.42;
       drawMesh(aircraftMeshes.aileronL, mat4Multiply(acModelMat, mat4Multiply(mat4Translate(-3.3, 0.36, 0.54), mat4RotateX(-aDeflect))), { matMode: 1.0 });
@@ -843,6 +859,21 @@ export function createRenderer(canvas) {
           });
         }
       }
+    } else if (camera.mode === 'cockpit') {
+      // Render matte anodized 3D cockpit tub, animated right sidestick & left throttle lever in live world lighting
+      drawMesh(cockpitMeshes.tub, acModelMat, { matMode: 0.0, specular: 0.24 });
+      const stickPitch = ac.controlSurfaces.elevator * 0.34;
+      const stickRoll = -ac.controlSurfaces.aileron * 0.34;
+      const mStick = mat4Multiply(
+        acModelMat,
+        mat4Multiply(mat4Translate(0.56, 0.72, -0.99), mat4Multiply(mat4RotateZ(stickRoll), mat4RotateX(stickPitch))),
+      );
+      drawMesh(cockpitMeshes.stick, mStick, { matMode: 0.0, specular: 0.30 });
+
+      const thrZ = -0.89 - ac.throttle * 0.22;
+      const thrTilt = (ac.throttle - 0.5) * 0.42;
+      const mThr = mat4Multiply(acModelMat, mat4Multiply(mat4Translate(-0.56, 0.73, thrZ), mat4RotateX(-thrTilt)));
+      drawMesh(cockpitMeshes.throttle, mThr, { matMode: 0.0, specular: 0.30 });
     }
 
     const rpmNorm = clamp(ac.rpm / 2600, 0, 1);
@@ -1022,6 +1053,20 @@ export function createRenderer(canvas) {
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
+    // Translucent 3D Cockpit HUD Combiner Glass & Dual Sky-Reflecting Rearview Mirrors
+    if (camera.mode === 'cockpit' && ac.status !== 'crashed') {
+      gl.useProgram(litProg);
+      gl.uniformMatrix4fv(litLoc.uViewProj, false, viewProj);
+      gl.uniform3fv(litLoc.uCamPos, camera.pos);
+      gl.uniform3fv(litLoc.uSunDir, weather.sunDir);
+      gl.uniform3fv(litLoc.uSunCol, weather.sunColor);
+      gl.uniform3fv(litLoc.uAmbSky, weather.ambientSky);
+      gl.uniform3fv(litLoc.uAmbGround, weather.ambientGround);
+      gl.uniform3fv(litLoc.uFogWarm, weather.fogWarm);
+      gl.uniform3fv(litLoc.uFogCool, weather.fogCool);
+      drawMesh(cockpitMeshes.glass, acModelMat, { matMode: 2.0, alpha: 0.34 });
+    }
+
     gl.depthMask(true);
     gl.disable(gl.BLEND);
 
@@ -1053,6 +1098,7 @@ export function createRenderer(canvas) {
     spawnCrashDebris,
     cycleQualityMode,
     getViewProj: () => camera.viewProj,
+    getAircraftModelMat: () => camera.acModelMat,
     getDistanceTo: (pos) => dist3(camera.pos, pos),
   };
 }

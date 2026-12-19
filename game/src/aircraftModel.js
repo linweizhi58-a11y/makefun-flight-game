@@ -130,25 +130,38 @@ export function buildAircraftMeshes() {
   body.smoothLoftOval(stMid, stAft, pearl, 16, false, false);
   body.smoothLoftOval(stAft, stTail, crimson, 16, false, true);
 
-  // Tapered metallic fuselage livery racing stripes & tail number band ("07")
+  // Tapered metallic fuselage livery racing stripes, twin engine air intakes & exhaust nozzles
   for (const side of [-1, 1]) {
     body.box(side * 0.74, 0.08, -0.75, 0.07, 0.20, 3.3, crimson);
     body.box(side * 0.75, -0.06, -0.75, 0.07, 0.08, 3.2, gold);
     body.box(side * 0.58, 0.14, 1.35, 0.07, 0.14, 1.6, crimson);
     body.box(side * 0.59, 0.04, 1.35, 0.07, 0.06, 1.5, gold);
-    // Engine cowl louvers & metallic exhaust manifold
-    body.box(side * 0.62, -0.05, -2.85, 0.08, 0.28, 0.62, charcoal);
-    body.box(side * 0.45, -0.36, -2.55, 0.16, 0.16, 0.96, silver);
+    // Sculpted lateral aerodynamic air intake scoops flanking engine cowling
+    body.box(side * 0.72, -0.14, -2.55, 0.28, 0.34, 1.25, pearl, pearl);
+    body.box(side * 0.72, -0.14, -3.16, 0.22, 0.24, 0.08, [0.05, 0.07, 0.10]);
+    body.box(side * 0.72, 0.04, -2.55, 0.28, 0.05, 1.22, crimson);
+    // Twin metallic exhaust tailpipe fairings & recessed heat-shield ducts
+    body.box(side * 0.46, -0.36, -2.32, 0.18, 0.18, 1.05, charcoal);
+    body.box(side * 0.46, -0.36, -1.78, 0.14, 0.14, 0.22, silver);
+    // Aft fuselage twin jet-assist exhaust vents
+    body.box(side * 0.28, -0.12, 3.72, 0.18, 0.16, 0.72, charcoal);
   }
 
-  // Dark anti-glare nose cowl deck, chin radiator scoop & cockpit interior seat headrest
+  // Dark anti-glare nose cowl deck, chin intake & detailed cockpit interior + pilot helmet silhouette
   body.box(0, 0.63, -2.55, 0.64, 0.12, 1.48, slate);
   body.box(0, -0.54, -3.12, 0.58, 0.24, 0.88, slate);
   body.box(0, -0.54, -3.54, 0.46, 0.16, 0.08, [0.06, 0.08, 0.10]);
-  // Interior pilot seat & instrument glare coaming visible inside bubble canopy
-  body.box(0, 0.78, -0.45, 0.48, 0.42, 0.20, charcoal);
+  // Ejection-seat headrest, pilot shoulders, aviation helmet & gold-tinted visor visible inside glass canopy!
+  body.box(0, 0.76, -0.32, 0.46, 0.48, 0.18, charcoal);
+  body.box(0, 0.70, -0.62, 0.50, 0.26, 0.26, slate);
+  body.smoothLoftOval(
+    { z: -0.52, rx: 0.17, ry: 0.18, cy: 0.94, nz: 0.35 },
+    { z: -0.78, rx: 0.15, ry: 0.16, cy: 0.93, nz: -0.45 },
+    pearl, 10, true, true,
+  );
+  body.box(0, 0.94, -0.76, 0.24, 0.10, 0.12, gold); // Reflective pilot helmet visor
   body.box(0, 0.76, -1.35, 0.66, 0.24, 0.45, slate);
-  // Canopy frame bows & dorsal VHF blade antenna
+  // Canopy structural frame bows & dorsal VHF blade antenna
   body.box(0, 1.15, -0.58, 1.04, 0.09, 0.12, slate);
   body.box(0, 0.84, -1.72, 0.98, 0.09, 0.12, slate);
   body.box(0, 0.86, 1.65, 0.05, 0.48, 0.24, pearl);
@@ -260,15 +273,21 @@ export function buildAircraftMeshes() {
     prop.quad(t3, t2, t1, t0, gold);
   }
 
-  // 5. Retractable Tricycle Landing Gear with wheel fairings & oleo links
+  // 5. Retractable Tricycle Landing Gear with hinged wheel-well doors, wheel fairings & oleo links
   const gear = createBuilder();
   gear.box(0, -0.52, -2.55, 0.14, 0.88, 0.14, silver);
   gear.box(0, -0.64, -2.42, 0.10, 0.24, 0.22, charcoal);
   gear.box(0, -0.96, -2.55, 0.24, 0.44, 0.44, rubber);
+  // Hinged nose wheel-well doors
+  for (const side of [-1, 1]) {
+    gear.box(side * 0.26, -0.52, -2.55, 0.05, 0.46, 0.64, pearl, crimson);
+  }
   for (const side of [-1, 1]) {
     gear.box(side * 1.38, -0.46, -0.18, 0.16, 0.92, 0.18, silver);
     gear.box(side * 1.48, -0.94, -0.18, 0.28, 0.56, 0.56, rubber);
     gear.box(side * 1.48, -0.82, -0.18, 0.34, 0.28, 0.72, crimson);
+    // Open underwing main gear bay door
+    gear.box(side * 1.06, -0.42, -0.18, 0.05, 0.54, 0.72, pearl, crimson);
   }
 
   // 6. Volumetric Underwing LED Landing Headlight Cones (illuminates dusk/night approach!)

@@ -292,7 +292,11 @@ function frame(nowMs) {
 
   audio.update(aircraft, weather, dt, uiMode === 'playing' && !freezeSim);
   renderer.render(aircraft, mission, weather, simTime, freezeSim ? 0 : dt, freezeSim);
-  hud.render(aircraft, mission, weather, renderer.perf, renderer.getViewProj(), renderer.camera.mode, uiMode, input.isMouseYokeEnabled());
+  hud.render(
+    aircraft, mission, weather, renderer.perf,
+    renderer.getViewProj(), renderer.getAircraftModelMat(),
+    renderer.camera.mode, uiMode, input.isMouseYokeEnabled(), simTime,
+  );
   requestAnimationFrame(frame);
 }
 
