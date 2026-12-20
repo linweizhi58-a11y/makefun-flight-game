@@ -1,7 +1,9 @@
 // Deterministic live-engine showcase scenes (`?shot=cover|cockpit|approach|sortie`).
-// Every shot renders the live 3D WebGL engine, weather/lighting system, Crestline K-7 & HUD.
+// Showcases all v5 systems: 9-sortie campaign, cargo mass/stall speed, 3-part damage & fuel decision.
 
 import { add3, scale3, sub3 } from './math.js';
+import { recordSortieCompletion } from './campaign.js';
+import { computeOverallHull } from './cargoDamage.js';
 import { createAircraftState } from './flightModel.js';
 import { createMissionState, pushBanner } from './missions.js';
 import { RUNWAY } from './terrain.js';
@@ -19,15 +21,12 @@ function seedTrail(ac, count = 30) {
   }
 }
 
-export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
+export function applyShowcaseShot(shotName, renderer, weather, campaignProgress, onStateReady) {
   if (!shotName) return false;
   renderer.clearEffects();
 
   if (shotName === 'cover') {
-    // 1. PROMO KEY-ART COVER (Chase View):
-    // Close dynamic 3/4 rear-quarter chase angle (aircraft fills ~1/3 frame in lower-left),
-    // backlit golden-hour sun & painted sunset clouds, billowing Sea of Clouds below with sunlit river,
-    // 3-tier eroded snow-capped peaks, and glowing target ring chain along the upper-right leading line!
+    // 1. PROMO KEY-ART COVER (Chase View — Region 1 Sortie 1-1):
     const mission = createMissionState(0);
     mission.activeIndex = 2;
     mission.ringsCleared = 2;
@@ -42,7 +41,6 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
     weather.cloudSeaDensity = 0.92;
     weather.landingLightOn = false;
 
-    // Curve of glowing rings leading diagonally across the open golden valley toward the snow massif
     mission.rings[2].pos = [225, 292, 330];
     mission.rings[2].dir = [-0.58, 0.04, -0.81];
     mission.rings[3].pos = [45, 304, 15];
@@ -50,6 +48,7 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
     mission.rings[4].pos = [-155, 332, -425];
     mission.rings[4].dir = [-0.36, 0.07, -0.93];
 
+    const sys = { wings: 96, engine: 100, gear: 100 };
     const ac = createAircraftState({
       pos: [375, 272, 515],
       heading: 317,
@@ -60,23 +59,18 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
       gear: 0,
       flaps: 0,
       fuel: 76,
-      hull: 100,
+      cargoKg: 120,
+      systems: sys,
+      hull: computeOverallHull(sys),
     });
+    ac.stallSpeedKt = 46;
     ac.controlSurfaces = { aileron: -0.45, elevator: 0.16, rudder: -0.14 };
     ac.gForce = 1.5;
     seedTrail(ac, 32);
 
     renderer.camera.mode = 'chase';
-    // Heroic 3/4 rear-quarter framing: full wingspan (port red to starboard green nav light) sits cleanly
-    // in the lower-left third (~35% width), leaving upper-right & horizon open for rings, cloud sea & snow peaks!
-    renderer.camera.pos = add3(
-      add3(sub3(ac.pos, scale3(ac.forward, 14.2)), scale3(ac.right, 3.3)),
-      [0, 2.3, 0],
-    );
-    renderer.camera.target = add3(
-      add3(ac.pos, scale3(ac.forward, 48)),
-      add3(scale3(ac.right, 5.4), [0, 5.2, 0]),
-    );
+    renderer.camera.pos = add3(add3(sub3(ac.pos, scale3(ac.forward, 14.2)), scale3(ac.right, 3.3)), [0, 2.3, 0]);
+    renderer.camera.target = add3(add3(ac.pos, scale3(ac.forward, 48)), add3(scale3(ac.right, 5.4), [0, 5.2, 0]));
     renderer.camera.up = [0, 1, 0];
     renderer.camera.fovOverride = 54;
     renderer.camera.locked = true;
@@ -86,15 +80,15 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
   }
 
   if (shotName === 'cockpit') {
-    // 2. DETAILED LIT COCKPIT VIEW:
-    // Sortie 02 Canyon Fuel Relay banking above sunlit eroded cliffs & alpine cloud-sea toward an Emerald Fuel Gate!
-    const mission = createMissionState(1);
+    // 2. 3D COCKPIT + LOW-FUEL DECISION MOMENT + 3-PART DAMAGE & HEAVY CARGO (Sortie 2-1 Canyon Fuel Relay)
+    const mission = createMissionState(3);
     mission.activeIndex = 1;
     mission.ringsCleared = 1;
     mission.streak = 1;
     mission.score = 720;
-    mission.elapsed = 29;
+    mission.elapsed = 42;
     mission.rings[0].passed = true;
+    mission.fuelDecision.active = true;
 
     setLightingPreset(weather, 'golden', true);
     weather.nightFactor = 0.22;
@@ -106,6 +100,7 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
     mission.rings[2].pos = [20, 224, -100];
     mission.rings[2].dir = [-0.42, 0.04, -0.90];
 
+    const sys = { wings: 88, engine: 76, gear: 94 };
     const ac = createAircraftState({
       pos: [332, 222, 468],
       heading: 322,
@@ -115,9 +110,13 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
       throttle: 0.58,
       gear: 0,
       flaps: 0,
-      fuel: 38,
-      hull: 92,
+      fuel: 24,
+      cargoKg: 640,
+      systems: sys,
+      hull: computeOverallHull(sys),
     });
+    ac.lowFuel = true;
+    ac.stallSpeedKt = 55;
     ac.controlSurfaces = { aileron: -0.32, elevator: -0.14, rudder: -0.1 };
 
     renderer.camera.mode = 'cockpit';
@@ -129,10 +128,8 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
   }
 
   if (shotName === 'approach') {
-    // 3. TWILIGHT DUSK / NIGHT-OPS RUNWAY APPROACH (RWY 36 + 2 RED / 2 WHITE PAPI + LED HEADLIGHT BEAMS!):
-    // Showcases dynamic dusk-to-night aviation lighting, glowing runway centerline & lead-in rabbit lights,
-    // illuminated tower/hangars, underwing landing light cones, and precision glideslope!
-    const mission = createMissionState(2);
+    // 3. TWILIGHT DUSK / NIGHT-OPS APPROACH (Sortie 3-1 Gale Dusk Approach + PAPI + Damage Bars)
+    const mission = createMissionState(6);
     mission.activeIndex = mission.rings.length;
     mission.ringsCleared = mission.rings.length;
     mission.streak = 7;
@@ -140,13 +137,14 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
     mission.elapsed = 132;
     mission.phase = 'approach';
     mission.rings.forEach((r) => { r.passed = true; });
-    pushBanner(mission, 'NIGHT-OPS APPROACH · RWY 36', 'PAPI ON GLIDESLOPE · LANDING LIGHTS & GEAR DEPLOYED', '#46e8ff', 4.0);
+    pushBanner(mission, 'NIGHT-OPS APPROACH · RWY 36', 'PAPI ON GLIDESLOPE · 300KG CARGO · GEAR DOWN', '#46e8ff', 4.0);
 
     setLightingPreset(weather, 'dusk', true);
     weather.landingLightOn = true;
     weather.cloudSeaAlt = 98.0;
     weather.cloudSeaDensity = 0.52;
 
+    const sys = { wings: 92, engine: 88, gear: 84 };
     const ac = createAircraftState({
       pos: [-2, RUNWAY.elevation + 22.3, RUNWAY.southZ + 330],
       heading: 0.4,
@@ -157,8 +155,11 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
       gear: 1,
       flaps: 1,
       fuel: 48,
-      hull: 96,
+      cargoKg: 300,
+      systems: sys,
+      hull: computeOverallHull(sys),
     });
+    ac.stallSpeedKt = 39;
     ac.verticalSpeedMps = -1.9;
     ac.verticalSpeedFpm = -375;
     ac.controlSurfaces = { aileron: 0.08, elevator: 0.22, rudder: 0.04 };
@@ -173,7 +174,11 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
   }
 
   if (shotName === 'sortie') {
-    // 4. COMPLETE SORTIE FLOW & TOUCHDOWN DEBRIEF ON RWY 36:
+    // 4. COMPLETE SORTIE DEBRIEF + 9-SORTIE (3x3) CAMPAIGN SELECTOR WITH WIND/FUEL/CARGO TAGS
+    if (campaignProgress) {
+      recordSortieCompletion(campaignProgress, 'cr-1', 11420);
+      recordSortieCompletion(campaignProgress, 'cr-2', 9850);
+    }
     const mission = createMissionState(0);
     mission.activeIndex = mission.rings.length;
     mission.ringsCleared = mission.rings.length;
@@ -188,8 +193,12 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
       landingGrade: 'BUTTER',
       forced: false,
       sinkRate: 1.3,
-      timeBonus: 1224,
-      fuelBonus: 1056,
+      cargoKg: 120,
+      cargoBonus: 138,
+      decision: null,
+      scoreMult: 1.0,
+      timeBonus: 1088,
+      fuelBonus: 968,
       hullBonus: 1728,
       gradeBonus: 1500,
       ringsBonus: 1200,
@@ -203,6 +212,7 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
     weather.cloudSeaAlt = 112.0;
     weather.cloudSeaDensity = 0.68;
 
+    const sys = { wings: 96, engine: 98, gear: 94 };
     const ac = createAircraftState({
       pos: [-6, RUNWAY.elevation + 1.35, RUNWAY.southZ - 140],
       heading: 0,
@@ -213,7 +223,9 @@ export function applyShowcaseShot(shotName, renderer, weather, onStateReady) {
       gear: 1,
       flaps: 1,
       fuel: 44,
-      hull: 96,
+      cargoKg: 120,
+      systems: sys,
+      hull: computeOverallHull(sys),
       onGround: true,
     });
     ac.status = 'landed';

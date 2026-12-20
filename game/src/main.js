@@ -1,6 +1,8 @@
 // Cloudridge Run — main simulation loop, weather/dusk-night orchestration, crash debris & UI bindings.
 
 import { createFlightAudio } from './audio.js';
+import { createCampaignProgress, formatSortieTags, recordSortieCompletion } from './campaign.js';
+import { resolveFuelDecision } from './cargoDamage.js';
 import { createAircraftState, stepAircraftPhysics } from './flightModel.js';
 import { createHudRenderer } from './hud.js';
 import { createFlightInput } from './input.js';
@@ -40,9 +42,10 @@ const hud = createHudRenderer(hudCanvas);
 const audio = createFlightAudio();
 
 let selectedMissionIndex = 0;
+const campaignProgress = createCampaignProgress();
 let mission = createMissionState(0);
 let weather = createWeatherState(mission);
-let aircraft = createAircraftState({ ...mission.def.spawn, fuel: mission.def.startFuel });
+let aircraft = createAircraftState({ ...mission.def.spawn, fuel: mission.def.startFuel, cargoKg: mission.cargoKg });
 let uiMode = 'title';
 let freezeSim = false;
 let simTime = 0;
@@ -51,13 +54,14 @@ let lastFrameMs = performance.now();
 function renderMissionCards() {
   missionListEl.innerHTML = '';
   MISSION_CATALOG.forEach((m, idx) => {
+    const done = campaignProgress.completed.has(m.id);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `mission-card${idx === selectedMissionIndex ? ' selected' : ''}`;
     btn.innerHTML = `
-      <div class="mission-code">${m.code} · ${m.difficulty}</div>
+      <div class="mission-code">${m.code} ${m.regionLabel} · ${m.timeLabel}${done ? ' ✓' : ''}</div>
       <div class="mission-name">${m.name}</div>
-      <div class="mission-brief">${m.brief}</div>
+      <div class="mission-tags">${formatSortieTags(m)} · ${m.ringCount}G</div>
     `;
     btn.addEventListener('click', () => {
       selectedMissionIndex = idx;
@@ -87,39 +91,47 @@ function populateDebrief() {
 
   if (landed) {
     const b = mission.scoreBreakdown;
+    const sys = aircraft.systems ?? { wings: 100, engine: 100, gear: 100 };
     debriefBadge.textContent = b.forced ? `EMERGENCY LANDING · ${mission.code}` : `SORTIE COMPLETE · ${mission.code}`;
     debriefTitle.textContent = b.forced ? 'FORCED FIELD LANDING' : `TOUCHDOWN · ${b.landingGrade}`;
     debriefSubtitle.textContent = b.forced
-      ? `Aircraft brought down safely off-runway at -${b.sinkRate.toFixed(1)} m/s sink rate.`
-      : `Stopped safely on Coastal Strip RWY 36 at -${b.sinkRate.toFixed(1)} m/s sink rate.`;
+      ? `Off-runway stop at -${b.sinkRate.toFixed(1)} m/s · ${b.cargoKg} kg cargo delivered.`
+      : `RWY 36 stop at -${b.sinkRate.toFixed(1)} m/s · ${b.cargoKg} kg cargo · W${Math.round(sys.wings)}/E${Math.round(sys.engine)}/G${Math.round(sys.gear)}`;
     debriefStats.innerHTML = `
       <div class="stat-cell"><div class="stat-label">FINAL SCORE</div><div class="stat-val ${b.forced ? 'warn' : 'good'}">${b.total.toLocaleString('en-US')}</div></div>
-      <div class="stat-cell"><div class="stat-label">GATES CLEARED</div><div class="stat-val">${b.ringsCleared} / ${b.totalRings}</div></div>
-      <div class="stat-cell"><div class="stat-label">FUEL REMAINING</div><div class="stat-val ${b.fuelLeft < 20 ? 'warn' : 'good'}">${b.fuelLeft}%</div></div>
-      <div class="stat-cell"><div class="stat-label">HULL INTEGRITY</div><div class="stat-val ${b.hullLeft < 60 ? 'warn' : 'good'}">${b.hullLeft}%</div></div>
-      <div class="stat-cell"><div class="stat-label">SINK RATE</div><div class="stat-val good">-${b.sinkRate.toFixed(1)} m/s</div></div>
-      <div class="stat-cell"><div class="stat-label">LANDING BONUS</div><div class="stat-val ${b.forced ? 'warn' : 'good'}">+${b.gradeBonus}</div></div>
+      <div class="stat-cell"><div class="stat-label">GATES / MULT</div><div class="stat-val">${b.ringsCleared}/${b.totalRings} · ×${b.scoreMult.toFixed(2)}</div></div>
+      <div class="stat-cell"><div class="stat-label">CARGO BONUS</div><div class="stat-val good">+${b.cargoBonus}</div></div>
+      <div class="stat-cell"><div class="stat-label">FUEL LEFT</div><div class="stat-val ${b.fuelLeft < 24 ? 'warn' : 'good'}">${b.fuelLeft}%</div></div>
+      <div class="stat-cell"><div class="stat-label">SYSTEMS AVG</div><div class="stat-val ${b.hullLeft < 65 ? 'warn' : 'good'}">${b.hullLeft}%</div></div>
+      <div class="stat-cell"><div class="stat-label">TOUCHDOWN</div><div class="stat-val good">-${b.sinkRate.toFixed(1)} m/s</div></div>
     `;
-    btnFlyNext.textContent = 'FLY SELECTED SORTIE';
+    btnFlyNext.textContent = `FLY ${MISSION_CATALOG[selectedMissionIndex].code}`;
   } else {
     debriefBadge.textContent = `SORTIE TERMINATED · ${mission.code}`;
     debriefTitle.textContent = 'AIRCRAFT LOST';
     debriefSubtitle.textContent = aircraft.crashReason || 'Terrain impact during sortie.';
     debriefStats.innerHTML = `
       <div class="stat-cell"><div class="stat-label">CAUSE</div><div class="stat-val bad">${aircraft.crashReason.split('·')[0].trim()}</div></div>
-      <div class="stat-cell"><div class="stat-label">GATES CLEARED</div><div class="stat-val">${mission.ringsCleared} / ${mission.totalRings}</div></div>
-      <div class="stat-cell"><div class="stat-label">SCORE EARNED</div><div class="stat-val warn">${mission.score.toLocaleString('en-US')}</div></div>
-      <div class="stat-cell"><div class="stat-label">FUEL AT IMPACT</div><div class="stat-val">${Math.round(aircraft.fuel)}%</div></div>
+      <div class="stat-cell"><div class="stat-label">GATES</div><div class="stat-val">${mission.ringsCleared} / ${mission.totalRings}</div></div>
+      <div class="stat-cell"><div class="stat-label">SCORE</div><div class="stat-val warn">${mission.score.toLocaleString('en-US')}</div></div>
+      <div class="stat-cell"><div class="stat-label">CARGO</div><div class="stat-val">${mission.cargoKg} KG</div></div>
+      <div class="stat-cell"><div class="stat-label">FUEL</div><div class="stat-val">${Math.round(aircraft.fuel)}%</div></div>
+      <div class="stat-cell"><div class="stat-label">SINK</div><div class="stat-val bad">-${aircraft.touchdownSinkMps.toFixed(1)}</div></div>
     `;
     btnFlyNext.textContent = 'RETRY SORTIE';
   }
 
   debriefMissionTabs.innerHTML = '';
   MISSION_CATALOG.forEach((m, idx) => {
+    const done = campaignProgress.completed.has(m.id);
     const tab = document.createElement('button');
     tab.type = 'button';
-    tab.className = `mini-tab${idx === selectedMissionIndex ? ' active' : ''}`;
-    tab.textContent = `0${idx + 1} ${m.name.split(' ')[0].toUpperCase()}`;
+    tab.className = `mini-tab${idx === selectedMissionIndex ? ' active' : ''}${done ? ' done' : ''}`;
+    tab.innerHTML = `
+      <div class="mini-tab-top">${m.code} · ${m.timeLabel}${done ? ' ✓' : ''}</div>
+      <div class="mini-tab-name">${m.shortName}</div>
+      <div class="mini-tab-tags">${formatSortieTags(m)}</div>
+    `;
     tab.addEventListener('click', () => {
       selectedMissionIndex = idx;
       populateDebrief();
@@ -152,8 +164,19 @@ function handleFlightEvent(kind, payload) {
     const colB = payload.water ? [0.55, 0.76, 0.90] : [0.18, 0.16, 0.17];
     renderer.spawnParticles(payload.pos, 22, { color: colA, size: 3.2, spread: 15, life: 1.5 });
     renderer.spawnParticles(payload.pos, 18, { color: colB, size: 3.8, spread: 9, life: 2.2 });
+  } else if (kind === 'lowFuelPrompt') {
+    audio.playActuator();
   } else if (kind === 'landed') {
     audio.playRing(payload.offField ? 2 : 5);
+  }
+}
+
+function handleFuelDecision(choice) {
+  if (uiMode !== 'playing' || !mission.fuelDecision?.active) return;
+  const res = resolveFuelDecision(mission.fuelDecision, choice, mission);
+  if (res) {
+    audio.playActuator();
+    pushBanner(mission, res.label, res.detail, res.color, 3.2);
   }
 }
 
@@ -168,9 +191,9 @@ function startSortie(idx = selectedMissionIndex) {
   weather = createWeatherState(mission);
   weather.mode = keepMode;
   updateWeather(weather, mission, null, 0, true);
-  aircraft = createAircraftState({ ...mission.def.spawn, fuel: mission.def.startFuel });
+  aircraft = createAircraftState({ ...mission.def.spawn, fuel: mission.def.startFuel, cargoKg: mission.cargoKg });
   renderer.snapCamera(aircraft);
-  pushBanner(mission, `${mission.code} · ${mission.name.toUpperCase()}`, mission.subtitle, '#42e8ff', 3.0);
+  pushBanner(mission, `${mission.code} · ${mission.name.toUpperCase()}`, `${mission.cargoKg} KG CARGO · ${mission.subtitle}`, '#42e8ff', 3.0);
   uiMode = 'playing';
   updateOverlays();
   audio.ensureStarted();
@@ -206,6 +229,7 @@ const input = createFlightInput(glCanvas, {
   },
   onCycleLighting: handleCycleLighting,
   onCycleQuality: handleCycleQuality,
+  onFuelDecision: handleFuelDecision,
   onTogglePause() {
     if (uiMode === 'playing') { uiMode = 'paused'; updateOverlays(); }
     else if (uiMode === 'paused') { uiMode = 'playing'; updateOverlays(); }
@@ -237,7 +261,7 @@ renderMissionCards();
 const params = new URLSearchParams(window.location.search);
 const shotParam = params.get('shot');
 if (shotParam) {
-  applyShowcaseShot(shotParam, renderer, weather, (state) => {
+  applyShowcaseShot(shotParam, renderer, weather, campaignProgress, (state) => {
     aircraft = state.ac;
     mission = state.mission;
     uiMode = state.uiMode;
@@ -281,6 +305,9 @@ function frame(nowMs) {
       stepAircraftPhysics(aircraft, ctrl, mission, dt, handleFlightEvent);
       updateMissionState(mission, aircraft, dt, handleFlightEvent);
       if (aircraft.status === 'landed' || aircraft.status === 'crashed') {
+        if (aircraft.status === 'landed') {
+          recordSortieCompletion(campaignProgress, mission.id, mission.score);
+        }
         uiMode = 'debrief';
         populateDebrief();
         updateOverlays();

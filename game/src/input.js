@@ -26,6 +26,8 @@ export function createFlightInput(targetEl, callbacks = {}) {
       if (code === 'Digit2') callbacks.onSetCamera?.('cockpit');
       if (code === 'KeyN') callbacks.onCycleLighting?.();
       if (code === 'KeyO') callbacks.onCycleQuality?.();
+      if (code === 'KeyJ') callbacks.onFuelDecision?.('divert');
+      if (code === 'KeyK') callbacks.onFuelDecision?.('push');
       if (code === 'KeyP' || code === 'Escape') callbacks.onTogglePause?.();
       if (code === 'KeyR') callbacks.onRestart?.();
       if (code === 'KeyM') callbacks.onToggleMute?.();

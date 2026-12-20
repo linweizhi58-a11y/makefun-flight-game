@@ -63,8 +63,8 @@ html, body {
 
 .title-card,
 .modal-card {
-  width: min(640px, 92vw);
-  padding: 26px 28px;
+  width: min(780px, 94vw);
+  padding: 22px 24px;
   border-radius: 16px;
   background: var(--bg-glass-strong);
   border: 1px solid var(--border-cyan);
@@ -105,22 +105,22 @@ h2 {
   margin-bottom: 16px;
 }
 
-.mission-list {
+.campaign-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 8px;
+  margin-bottom: 14px;
 }
 
 .mission-card {
   text-align: left;
-  padding: 12px 12px 11px;
-  border-radius: 10px;
+  padding: 9px 10px 8px;
+  border-radius: 9px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(130, 195, 235, 0.22);
   color: var(--text-main);
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s, transform 0.12s;
+  transition: border-color 0.15s, background 0.15s;
 }
 
 .mission-card:hover {
@@ -130,28 +130,28 @@ h2 {
 
 .mission-card.selected {
   border-color: var(--accent-cyan);
-  background: rgba(66, 232, 255, 0.15);
+  background: rgba(66, 232, 255, 0.16);
   box-shadow: 0 0 0 1px rgba(66, 232, 255, 0.35);
 }
 
 .mission-code {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: var(--accent-amber);
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 
 .mission-name {
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 700;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
-.mission-brief {
-  font-size: 11.5px;
-  line-height: 1.35;
-  color: var(--text-dim);
+.mission-tags {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--accent-emerald);
 }
 
 .controls-grid {
@@ -211,23 +211,33 @@ h2 {
   transform: translateY(-1px);
 }
 
-/* Right-side docked debrief panel so the 3D runway, plane, and HUD remain visible */
+/* Right-side docked debrief panel with compact 3x3 (9-sortie) campaign grid */
 .debrief-dock {
   position: absolute;
-  top: 94px;
-  right: 22px;
-  width: 378px;
-  max-width: calc(100vw - 44px);
+  top: 78px;
+  right: 18px;
+  width: 446px;
+  max-width: calc(100vw - 36px);
   z-index: 12;
 }
 
 .debrief-card {
-  padding: 20px 22px;
-  border-radius: 14px;
+  padding: 15px 17px;
+  border-radius: 13px;
   background: var(--bg-glass-strong);
   border: 1px solid var(--border-cyan);
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56);
   backdrop-filter: blur(8px);
+}
+
+.debrief-card h2 {
+  font-size: 20px;
+  margin-bottom: 3px;
+}
+
+.debrief-card .modal-sub {
+  font-size: 11.5px;
+  margin-bottom: 10px;
 }
 
 .debrief-card.crashed {
@@ -236,28 +246,28 @@ h2 {
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin-bottom: 14px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 11px;
 }
 
 .stat-cell {
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(120, 195, 235, 0.18);
 }
 
 .stat-label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9px;
   color: var(--text-dim);
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .stat-val {
   font-family: var(--font-mono);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 700;
   color: #ffffff;
 }
@@ -286,21 +296,20 @@ h2 {
   margin-bottom: 6px;
 }
 
-.mini-tabs {
-  display: flex;
-  gap: 6px;
+.campaign-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
 }
 
 .mini-tab {
-  flex: 1;
-  padding: 7px 6px;
-  border-radius: 7px;
-  border: 1px solid rgba(120, 195, 235, 0.28);
-  background: rgba(255, 255, 255, 0.05);
+  text-align: left;
+  padding: 5px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(120, 195, 235, 0.24);
+  background: rgba(255, 255, 255, 0.04);
   color: var(--text-dim);
   font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 700;
   cursor: pointer;
 }
 
@@ -308,4 +317,30 @@ h2 {
   border-color: var(--accent-cyan);
   background: rgba(66, 232, 255, 0.18);
   color: #ffffff;
+}
+
+.mini-tab.done {
+  border-color: rgba(82, 255, 168, 0.50);
+}
+
+.mini-tab-top {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--accent-amber);
+  margin-bottom: 1px;
+}
+
+.mini-tab-name {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #f0f9ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mini-tab-tags {
+  font-size: 8px;
+  color: var(--accent-emerald);
+  margin-top: 1px;
 }

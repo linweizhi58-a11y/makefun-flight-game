@@ -401,10 +401,11 @@ export function createHudRenderer(canvas) {
     ctx.fillStyle = HUD_GREEN;
     ctx.font = `700 10px ${FONT_MONO}`;
     ctx.fillText('IAS', leftX + 4, yTop - 6);
-    ctx.fillStyle = '#d4ffea';
-    ctx.fillText(`AOA ${ac.aoaDeg.toFixed(1)}°`, leftX + 2, yTop + tapeH + 15);
-    ctx.fillStyle = ac.gForce > 3.2 ? HUD_AMBER : '#b2f7d4';
-    ctx.fillText(`G ${ac.gForce.toFixed(1)} · THR ${Math.round(ac.throttle * 100)}%`, leftX + 2, yTop + tapeH + 29);
+    const stlKt = Math.round(ac.stallSpeedKt ?? 45);
+    ctx.fillStyle = ac.airspeedKt < stlKt + 10 ? '#ff6454' : '#d4ffea';
+    ctx.fillText(`STL ${stlKt}KT · AOA ${ac.aoaDeg.toFixed(0)}°`, leftX + 2, yTop + tapeH + 15);
+    ctx.fillStyle = ac.cargoKg > 550 ? HUD_AMBER : '#b2f7d4';
+    ctx.fillText(`CARGO ${Math.round(ac.cargoKg ?? 0)}KG · THR ${Math.round(ac.throttle * 100)}%`, leftX + 2, yTop + tapeH + 29);
     ctx.restore();
 
     // --- Right Altitude Tape (FT) + AGL + VSI ---
@@ -645,8 +646,8 @@ export function createHudRenderer(canvas) {
   }
 
   function drawChaseInstrumentCluster(w, h, ac, mission) {
-    const panelW = 296;
-    const panelH = 114;
+    const panelW = 312;
+    const panelH = 122;
     const px = 18;
     const py = h - panelH - 16;
 
@@ -658,31 +659,49 @@ export function createHudRenderer(canvas) {
     ctx.lineWidth = 1.3;
     ctx.stroke();
 
-    drawGyroBall(ctx, px + 52, py + 57, 41, ac.pitch, ac.roll);
-    drawAnalogDial(ctx, px + 141, py + 55, 36, 'THR / RPM', `${Math.round(ac.throttle * 100)}%`, ac.throttle, {
+    drawGyroBall(ctx, px + 52, py + 61, 41, ac.pitch, ac.roll);
+    drawAnalogDial(ctx, px + 140, py + 58, 35, 'THR / RPM', `${Math.round(ac.throttle * 100)}%`, ac.throttle, {
       color: ac.throttle > 0.85 ? '#ff9f38' : HUD_GREEN, ticks: 8,
     });
 
-    const bx = px + 188;
-    const bw = 96;
-    ctx.font = `700 10px ${FONT_MONO}`;
+    const bx = px + 186;
+    const bw = 114;
+    ctx.font = `700 9.5px ${FONT_MONO}`;
     ctx.fillStyle = ac.lowFuel ? '#ff6454' : '#a8f2cd';
-    ctx.fillText(`FUEL ${Math.round(ac.fuel)}%`, bx, py + 23);
-    roundRect(ctx, bx, py + 28, bw, 10, 4);
+    ctx.fillText(`FUEL ${Math.round(ac.fuel)}% · ${Math.round(ac.cargoKg ?? 0)}KG`, bx, py + 21);
+    roundRect(ctx, bx, py + 25, bw, 9, 4);
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
     ctx.fill();
-    roundRect(ctx, bx, py + 28, bw * clamp(ac.fuel / 100, 0, 1), 10, 4);
+    roundRect(ctx, bx, py + 25, bw * clamp(ac.fuel / 100, 0, 1), 9, 4);
     ctx.fillStyle = ac.lowFuel ? '#ff5544' : ac.fuel < 40 ? HUD_AMBER : HUD_GREEN;
     ctx.fill();
 
-    ctx.fillStyle = ac.hull < 45 ? '#ff6454' : '#a8f2cd';
-    ctx.fillText(`HULL ${Math.round(ac.hull)}%`, bx, py + 55);
-    roundRect(ctx, bx, py + 60, bw, 10, 4);
-    ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    ctx.fill();
-    roundRect(ctx, bx, py + 60, bw * clamp(ac.hull / 100, 0, 1), 10, 4);
-    ctx.fillStyle = ac.hull < 35 ? '#ff4e42' : ac.hull < 68 ? HUD_AMBER : HUD_CYAN;
-    ctx.fill();
+    // 3-Part Subsystem Damage Bars (Wings / Engine / Gear)
+    const sys = ac.systems ?? { wings: 100, engine: 100, gear: 100 };
+    const subRows = [
+      { k: 'WNG', v: sys.wings },
+      { k: 'ENG', v: sys.engine },
+      { k: 'GER', v: sys.gear },
+    ];
+    subRows.forEach((sr, i) => {
+      const sy = py + 43 + i * 14;
+      const pct = Math.round(clamp(sr.v, 0, 100));
+      const col = pct < 45 ? '#ff5244' : pct < 75 ? HUD_AMBER : HUD_CYAN;
+      ctx.fillStyle = pct < 75 ? col : '#9fe8cc';
+      ctx.font = `700 8.5px ${FONT_MONO}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(sr.k, bx, sy + 7);
+      roundRect(ctx, bx + 26, sy + 1, bw - 54, 7, 3);
+      ctx.fillStyle = 'rgba(255,255,255,0.10)';
+      ctx.fill();
+      roundRect(ctx, bx + 26, sy + 1, (bw - 54) * (pct / 100), 7, 3);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.fillStyle = col;
+      ctx.textAlign = 'right';
+      ctx.fillText(`${pct}%`, bx + bw, sy + 7);
+    });
+    ctx.textAlign = 'left';
 
     const lamps = [
       { label: 'GEAR', on: ac.gear > 0.5, col: HUD_GREEN },
@@ -690,15 +709,15 @@ export function createHudRenderer(canvas) {
       { label: 'BRK', on: ac.brakes > 0.5, col: '#ff6d52' },
     ];
     lamps.forEach((lm, idx) => {
-      const lx = bx + idx * 33;
-      const ly = py + 81;
-      roundRect(ctx, lx, ly, 29, 21, 4);
+      const lx = bx + idx * 39;
+      const ly = py + 89;
+      roundRect(ctx, lx, ly, 35, 21, 4);
       ctx.fillStyle = lm.on ? lm.col : 'rgba(255,255,255,0.08)';
       ctx.fill();
       ctx.fillStyle = lm.on ? '#061418' : 'rgba(170, 210, 195, 0.55)';
       ctx.font = `700 9px ${FONT_MONO}`;
       ctx.textAlign = 'center';
-      ctx.fillText(lm.label, lx + 14.5, ly + 13.5);
+      ctx.fillText(lm.label, lx + 17.5, ly + 13.5);
     });
     ctx.restore();
 
@@ -739,30 +758,41 @@ export function createHudRenderer(canvas) {
       ctx.stroke();
       ctx.shadowBlur = 0;
 
-      const radH = leftR.h * 0.70;
+      const radH = leftR.h * 0.62;
       drawRadarInside(leftR.x + 5, leftR.y + 18, leftR.w - 10, radH - 16, ac, mission);
       ctx.fillStyle = HUD_GREEN;
-      ctx.font = `700 10px ${FONT_MONO}`;
-      ctx.fillText('MFD-1 · NAV RADAR', leftR.x + 8, leftR.y + 13);
-
-      // Fuel & Hull illuminated bars inside bottom of Left MFD
-      const by = leftR.y + radH + 8;
-      const bw = (leftR.w - 20) * 0.5;
-      ctx.fillStyle = ac.lowFuel ? '#ff6454' : HUD_GREEN;
       ctx.font = `700 9.5px ${FONT_MONO}`;
-      ctx.fillText(`FUEL ${Math.round(ac.fuel)}%`, leftR.x + 8, by + 9);
-      ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(leftR.x + 8, by + 13, bw, 7);
-      ctx.fillStyle = ac.lowFuel ? '#ff5544' : HUD_GREEN;
-      ctx.fillRect(leftR.x + 8, by + 13, bw * clamp(ac.fuel / 100, 0, 1), 7);
+      ctx.fillText(`MFD-1 · RADAR · ${Math.round(ac.cargoKg ?? 0)}KG`, leftR.x + 8, leftR.y + 13);
 
-      const hx = leftR.x + 12 + bw;
-      ctx.fillStyle = ac.hull < 45 ? '#ff6454' : HUD_CYAN;
-      ctx.fillText(`HULL ${Math.round(ac.hull)}%`, hx, by + 9);
+      // 3-Part Subsystem Damage Bars (WNG / ENG / GER) + Fuel inside bottom of Left MFD
+      const sys = ac.systems ?? { wings: 100, engine: 100, gear: 100 };
+      const by = leftR.y + radH + 6;
+      const colW = (leftR.w - 20) / 3;
+      [
+        { k: 'WNG', v: sys.wings },
+        { k: 'ENG', v: sys.engine },
+        { k: 'GER', v: sys.gear },
+      ].forEach((sr, i) => {
+        const pct = Math.round(clamp(sr.v, 0, 100));
+        const col = pct < 45 ? '#ff5244' : pct < 75 ? HUD_AMBER : HUD_CYAN;
+        const sx = leftR.x + 8 + i * (colW + 2);
+        ctx.fillStyle = col;
+        ctx.font = `700 8.5px ${FONT_MONO}`;
+        ctx.fillText(`${sr.k} ${pct}%`, sx, by + 9);
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.fillRect(sx, by + 12, colW - 2, 6);
+        ctx.fillStyle = col;
+        ctx.fillRect(sx, by + 12, (colW - 2) * (pct / 100), 6);
+      });
+
+      const fy = by + 23;
+      ctx.fillStyle = ac.lowFuel ? '#ff6454' : HUD_GREEN;
+      ctx.font = `700 8.5px ${FONT_MONO}`;
+      ctx.fillText(`FUEL ${Math.round(ac.fuel)}% · STL ${Math.round(ac.stallSpeedKt ?? 45)}KT`, leftR.x + 8, fy + 8);
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.fillRect(hx, by + 13, bw, 7);
-      ctx.fillStyle = ac.hull < 45 ? '#ff5544' : HUD_CYAN;
-      ctx.fillRect(hx, by + 13, bw * clamp(ac.hull / 100, 0, 1), 7);
+      ctx.fillRect(leftR.x + 8, fy + 11, leftR.w - 16, 6);
+      ctx.fillStyle = ac.lowFuel ? '#ff5544' : HUD_GREEN;
+      ctx.fillRect(leftR.x + 8, fy + 11, (leftR.w - 16) * clamp(ac.fuel / 100, 0, 1), 6);
 
       drawGlassSheen(ctx, leftR.x, leftR.y, leftR.w, leftR.h);
       ctx.restore();
@@ -927,11 +957,53 @@ export function createHudRenderer(canvas) {
   }
 
   function drawWarningsAndBanners(w, h, ac, mission, timeSec) {
+    // Low-Fuel Tactical Decision Card ([J] DIVERT RWY 36 vs [K] PUSH ON)
+    if (mission.fuelDecision?.active) {
+      const dw = 408;
+      const dh = 62;
+      const dx = (w - dw) * 0.5;
+      const dy = 78;
+      ctx.save();
+      roundRect(ctx, dx, dy, dw, dh, 10);
+      ctx.fillStyle = 'rgba(24, 12, 8, 0.90)';
+      ctx.fill();
+      ctx.strokeStyle = HUD_AMBER;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ff7258';
+      ctx.font = `800 11px ${FONT_MONO}`;
+      ctx.fillText(`LOW FUEL DECISION (${Math.round(ac.fuel)}%) · CHOOSE COURSE`, w * 0.5, dy + 18);
+
+      // Left Option: [J] DIVERT
+      roundRect(ctx, dx + 12, dy + 26, 186, 26, 6);
+      ctx.fillStyle = 'rgba(78, 232, 255, 0.16)';
+      ctx.fill();
+      ctx.strokeStyle = HUD_CYAN;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = HUD_CYAN;
+      ctx.font = `700 10.5px ${FONT_MONO}`;
+      ctx.fillText('[J] DIVERT RWY 36 · ×0.85', dx + 105, dy + 43);
+
+      // Right Option: [K] PUSH ON
+      roundRect(ctx, dx + 210, dy + 26, 186, 26, 6);
+      ctx.fillStyle = 'rgba(255, 190, 68, 0.18)';
+      ctx.fill();
+      ctx.strokeStyle = HUD_AMBER;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = HUD_AMBER;
+      ctx.fillText('[K] PUSH ON · ×1.30', dx + 303, dy + 43);
+      ctx.restore();
+    }
+
     let warn = null;
     if (ac.pullUp) warn = { txt: 'PULL UP · TERRAIN AHEAD', col: '#ff4438', flash: true };
     else if (ac.stalling) warn = { txt: 'STALL WARNING · LOWER NOSE & ADD THROTTLE', col: '#ff5244', flash: true };
     else if (mission.phase === 'approach' && ac.aglM < 90 && ac.gear < 0.5) warn = { txt: 'DEPLOY LANDING GEAR [G]', col: HUD_AMBER, flash: true };
-    else if (ac.lowFuel) warn = { txt: `LOW FUEL (${Math.round(ac.fuel)}%) · LEAN THROTTLE`, col: '#ff9c38', flash: false };
+    else if (ac.lowFuel && !mission.fuelDecision?.active) warn = { txt: `LOW FUEL (${Math.round(ac.fuel)}%) · LEAN THROTTLE`, col: '#ff9c38', flash: false };
 
     if (warn) {
       const pulse = warn.flash ? 0.55 + 0.45 * Math.sin(timeSec * 10.0) : 0.92;

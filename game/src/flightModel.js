@@ -6,6 +6,9 @@ import {
   scale3, sub3,
 } from './math.js';
 import { RUNWAY, SEA_LEVEL, sampleTerrainHeight } from './terrain.js';
+import {
+  applySubsystemDamage, computeFlightLoadFactors, createSubsystemHealth,
+} from './cargoDamage.js';
 
 export const AIRCRAFT_SPECS = {
   maxThrust: 44.0,          // m/s^2 equivalent max propulsive acceleration
@@ -57,7 +60,10 @@ export function createAircraftState(spawn) {
     brakes: 0,
     fuel: spawn.fuel ?? 100,
     fuelFlowRate: 0.42,
+    cargoKg: spawn.cargoKg ?? 120,
+    systems: createSubsystemHealth(spawn.systems),
     hull: spawn.hull ?? 100,
+    stallSpeedKt: 45,
     stalling: false,
     lowFuel: false,
     pullUp: false,
@@ -121,18 +127,25 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
   ac.gear = damp(ac.gear, ac.gearTarget, 3.8, dt);
   ac.brakes = controls.brakes ? 1 : 0;
 
-  // Fuel consumption: overdrive (>85% throttle) burns noticeably faster to create real sortie trade-offs
-  const fuelBurnScale = mission?.fuelBurnScale ?? 1.0;
+  // Cargo payload & 3-part subsystem damage load factors
+  const cargoKg = ac.cargoKg ?? mission?.cargoKg ?? 0;
+  ac.cargoKg = cargoKg;
+  if (!ac.systems) ac.systems = createSubsystemHealth();
+  const load = computeFlightLoadFactors(cargoKg, ac.systems);
+
+  // Fuel consumption: overdrive (>85% throttle) burns noticeably faster; DIVERT leans mixture
+  const fuelBurnScale = (mission?.fuelBurnScale ?? 1.0) * (mission?.fuelDecision?.burnMult ?? 1.0);
+  const cargoBurnFactor = 0.94 + load.loadNorm * 0.24;
   const throttleFactor = 0.14 + ac.throttle * 0.92 + Math.max(0, ac.throttle - 0.85) * 3.4;
   const effectiveThrottle = ac.fuel > 0 ? ac.throttle : 0;
-  ac.fuelFlowRate = throttleFactor * fuelBurnScale * 0.62;
+  ac.fuelFlowRate = throttleFactor * fuelBurnScale * cargoBurnFactor * 0.62;
   if (ac.fuel > 0) {
     ac.fuel = Math.max(0, ac.fuel - ac.fuelFlowRate * dt);
   }
-  ac.lowFuel = ac.fuel < 22;
+  ac.lowFuel = ac.fuel < 26;
 
-  // Engine RPM & spinning propeller
-  const targetRpm = ac.fuel > 0 ? 680 + effectiveThrottle * 2250 : Math.max(0, ac.airspeed * 8);
+  // Engine RPM & spinning propeller (engine damage caps max RPM slightly)
+  const targetRpm = ac.fuel > 0 ? (680 + effectiveThrottle * 2250) * (0.72 + 0.28 * (ac.systems.engine / 100)) : Math.max(0, ac.airspeed * 8);
   ac.rpm = damp(ac.rpm, targetRpm, 5.0, dt);
   ac.propAngle = (ac.propAngle + (ac.rpm / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
 
@@ -145,8 +158,9 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
   ac.airspeedKt = airspeed * MPS_TO_KT;
   ac.groundSpeed = len3(ac.vel);
 
-  // Control authority scales smoothly with airflow across control surfaces
-  const stallSpeed = lerp(AIRCRAFT_SPECS.stallSpeedClean, AIRCRAFT_SPECS.stallSpeedFlaps, ac.flaps);
+  // Control authority scales smoothly with airflow, cargo mass & wing integrity
+  const stallSpeed = lerp(AIRCRAFT_SPECS.stallSpeedClean, AIRCRAFT_SPECS.stallSpeedFlaps, ac.flaps) * load.stallMultiplier;
+  ac.stallSpeedKt = stallSpeed * MPS_TO_KT;
   const authority = ac.onGround ? 0.45 : clamp((airspeed - 9) / 36, 0.22, 1.15);
 
   const pitchInput = clamp(controls.pitch, -1, 1);
@@ -164,10 +178,10 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
   ac.aoaDeg = clamp(aoaRad * (180 / Math.PI), -25, 35);
   ac.stalling = !ac.onGround && (airspeed < stallSpeed || ac.aoaDeg > 19.5);
 
-  // Compute angular rates with crisp damping & stall nose-drop
+  // Compute angular rates with crisp damping, payload inertia & wing-damage penalties
   const anglesBefore = extractFlightAngles(ac.right, ac.up, ac.forward);
-  let targetPitchRate = pitchInput * AIRCRAFT_SPECS.pitchRateMax * authority;
-  let targetRollRate = rollInput * AIRCRAFT_SPECS.rollRateMax * authority;
+  let targetPitchRate = pitchInput * AIRCRAFT_SPECS.pitchRateMax * authority * load.pitchMultiplier;
+  let targetRollRate = rollInput * AIRCRAFT_SPECS.rollRateMax * authority * load.rollMultiplier;
   // Coordinated bank-to-turn yaw so turns feel naturally connected without fighting the pilot
   const bankRad = anglesBefore.roll * (Math.PI / 180);
   const coordYaw = ac.onGround ? 0 : Math.sin(bankRad) * clamp(airspeed / 68, 0.3, 1.0) * 0.46;
@@ -212,21 +226,21 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
   ac.up = basis.up;
   ac.forward = basis.forward;
 
-  // Aerodynamic forces
-  const thrustMag = effectiveThrottle * AIRCRAFT_SPECS.maxThrust * (1.0 - clamp((airspeed - 70) / 140, 0, 0.35));
+  // Aerodynamic forces scaled by cargo payload mass and subsystem health
+  const thrustMag = effectiveThrottle * AIRCRAFT_SPECS.maxThrust * load.thrustMultiplier * (1.0 - clamp((airspeed - 70) / 140, 0, 0.35));
   const thrustForce = scale3(ac.forward, thrustMag);
 
   // Lift increases with speed, flaps, and AoA up to stall, then softens smoothly
   const speedRatio = clamp(airspeed / AIRCRAFT_SPECS.cruiseSpeed, 0, 1.9);
   const stallFactor = ac.stalling ? clamp(airspeed / stallSpeed, 0.35, 0.82) : 1.0;
-  const liftBase = AIRCRAFT_SPECS.gravity * (speedRatio * speedRatio * 1.04) * (1.0 + ac.flaps * 0.36);
-  const aoaLift = clamp(ac.aoaDeg * 0.065, -0.55, 0.95) * AIRCRAFT_SPECS.gravity * speedRatio;
+  const liftBase = AIRCRAFT_SPECS.gravity * (speedRatio * speedRatio * 1.04) * (1.0 + ac.flaps * 0.36) * load.liftMultiplier;
+  const aoaLift = clamp(ac.aoaDeg * 0.065, -0.55, 0.95) * AIRCRAFT_SPECS.gravity * speedRatio * load.liftMultiplier;
   const liftMag = (liftBase + aoaLift) * stallFactor;
   const liftForce = scale3(ac.up, liftMag);
 
-  // Parasitic + induced + flap/gear/airbrake drag
+  // Parasitic + induced + flap/gear/airbrake + damaged-airframe drag
   const turnInducedDrag = (Math.abs(ac.pitchRate) * 0.55 + Math.abs(Math.sin(bankRad)) * 0.35) * 0.0022;
-  const configDrag = ac.flaps * 0.0042 + ac.gear * 0.0024 + (ac.brakes && !ac.onGround ? 0.0068 : 0);
+  const configDrag = ac.flaps * 0.0042 + ac.gear * 0.0024 + (ac.brakes && !ac.onGround ? 0.0068 : 0) + load.dragPenalty;
   const dragCoeff = 0.0042 + turnInducedDrag + configDrag;
   const relDir = airspeed > 0.2 ? scale3(relVel, 1 / airspeed) : ac.forward;
   const dragForce = scale3(relDir, -(dragCoeff * airspeed * airspeed + 0.03 * airspeed));
@@ -315,7 +329,7 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
       if (!overRwy && (sinkRate > 4.4 || !bankOk)) {
         // Hard terrain impact outside airfield
         const dmg = sinkRate * 16 + ac.airspeed * 0.58 + (bankOk ? 0 : 35);
-        ac.hull = Math.max(0, ac.hull - dmg);
+        ac.hull = applySubsystemDamage(ac.systems, bankOk ? 'impact' : 'wingstrike', dmg);
         ac.damageFlash = 1.0;
         if (ac.hull <= 0 || sinkRate > 9.2 || !bankOk) {
           ac.hull = 0;
@@ -336,14 +350,14 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
         ac.onGround = true;
         ac.vel[1] = 0;
         ac.landingGrade = 'FORCED';
-        ac.hull = Math.max(12, ac.hull - (gearDown ? 14 : 26));
+        ac.hull = applySubsystemDamage(ac.systems, gearDown ? 'gear' : 'belly', gearDown ? 18 : 30);
         ac.damageFlash = 0.55;
         emitEvent?.('scrape', { pos: [...ac.pos], sinkRate, forced: true });
       } else if (overRwy) {
         if (!gearDown) {
           // Belly scrape on runway!
           const dmg = 34 + sinkRate * 10;
-          ac.hull = Math.max(0, ac.hull - dmg);
+          ac.hull = applySubsystemDamage(ac.systems, 'belly', dmg);
           ac.damageFlash = 1.0;
           if (ac.hull <= 0 || sinkRate > 8.5) {
             ac.hull = 0;
@@ -357,7 +371,8 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
           ac.vel[1] = 0;
           emitEvent?.('scrape', { pos: [...ac.pos], sinkRate });
         } else if (!bankOk || !pitchOk || sinkRate > 7.8) {
-          ac.hull = Math.max(0, ac.hull - (28 + sinkRate * 9));
+          const dmg = 28 + sinkRate * 9;
+          ac.hull = applySubsystemDamage(ac.systems, !bankOk ? 'wingstrike' : 'gear', dmg);
           ac.damageFlash = 1.0;
           if (ac.hull <= 0 || sinkRate > 11.0 || Math.abs(ac.roll) > 36) {
             ac.hull = 0;
@@ -377,8 +392,8 @@ export function stepAircraftPhysics(ac, controls, mission, dt, emitEvent) {
           ac.vel[1] = 0;
           const grade = sinkRate < 1.9 ? 'BUTTER' : sinkRate < 3.5 ? 'SMOOTH' : 'FIRM';
           ac.landingGrade = grade;
-          if (sinkRate > 4.6) {
-            ac.hull = Math.max(15, ac.hull - (sinkRate - 4.0) * 5);
+          if (sinkRate > 4.4) {
+            ac.hull = applySubsystemDamage(ac.systems, 'gear', (sinkRate - 3.8) * 9);
             ac.damageFlash = 0.5;
           }
           emitEvent?.('touchdown', { pos: [...ac.pos], sinkRate, grade });
